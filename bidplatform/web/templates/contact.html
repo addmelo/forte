@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ x.name }}{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back('/gcs/' ~ c.id ~ '', c.name) }}
+<h1>{{ x.name }}</h1>
+<p class="sub">{{ x.role or "Contact" }} at <a href="/gcs/{{ c.id }}">{{ c.name }}</a>{% if x.source == "invite" %} · added from an invite{% endif %}</p>
+{% if not x.active %}
+<form class="notice" method="post" action="/contacts/{{ x.id }}/restore">This contact was removed, so they're hidden from {{ c.name }}'s page. <button type="submit" class="link">Restore them</button></form>
+{% endif %}
+
+<div class="two-col">
+  <section>
+    <h2>Details</h2>
+    <form class="card stack" method="post" action="/contacts/{{ x.id }}">
+      <label for="n">Name</label><input type="text" id="n" name="name" value="{{ x.name }}" required maxlength="200">
+      <label for="r">Role</label><input type="text" id="r" name="role" value="{{ x.role }}" maxlength="120" placeholder="Estimator, Project manager…">
+      <label for="e">Email</label><input type="text" id="e" name="email" value="{{ x.email }}" maxlength="200" inputmode="email">
+      <label for="p">Phone</label><input type="text" id="p" name="phone" value="{{ x.phone }}" maxlength="60" inputmode="tel">
+      <div class="inline"><button type="submit">Save</button>
+        {% if x.email %}<a href="mailto:{{ x.email }}">Email</a>{% endif %}{% if x.phone %}<a href="tel:{{ x.phone }}">Call</a>{% endif %}</div>
+    </form>
+    {% if x.active %}
+    <form method="post" action="/contacts/{{ x.id }}/remove" style="margin-top:10px">
+      <button type="submit" class="link muted">Remove from {{ c.name }}</button> <span class="muted small">(their notes are kept)</span>
+    </form>
+    {% endif %}
+  </section>
+  <section>
+    <h2>Projects they invited Forte to</h2>
+    {% if projects %}
+    <ul class="plain-list">{% for p in projects %}<li><a href="/projects/{{ p.id }}">{{ p.name }}</a> <span class="stage s-{{ p.decision }}">{{ STAGE_LABELS[p.decision] }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">None linked yet. Invites are linked to the person who sent them when the import includes the sender.</p>{% endif %}
+  </section>
+</div>
+
+<h2 id="notes">Notes about {{ x.name }}</h2>
+<form class="card stack" method="post" action="/contacts/{{ x.id }}/notes">
+  <label for="nt">Add a note</label>
+  <textarea id="nt" name="text" required maxlength="5000" placeholder="Prefers phone calls, always sends addenda late…"></textarea>
+  <div><button type="submit">Add note</button></div>
+</form>
+{% if notes %}
+<ol class="history notes-log">
+  {% for n in notes %}<li><span class="muted num">{{ local(n.at) }}</span> <b>{{ n.who }}</b><div class="note-text">{{ n.text }}</div></li>{% endfor %}
+</ol>
+{% else %}<p class="muted">No notes yet.</p>{% endif %}
+{% endblock %}

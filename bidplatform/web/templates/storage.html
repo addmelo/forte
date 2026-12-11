@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Storage{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/settings", 'Settings') }}
+<div class="page-head">
+  <div>
+    <h1>Storage</h1>
+    <p class="sub">Plan sets on the PC, grouped by each project's last bid date, oldest first. Deleting a project's plans keeps the project, its history, notes, GC details and Bid folder, and the list of which files it had, so they can be downloaded again from BuildingConnected.</p>
+  </div>
+</div>
+{% if ok %}<p class="notice ok" role="status">{{ ok }}</p>{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><small>Plans on the PC</small><b>{{ size(total) }}</b><span>in {{ root }}</span></div>
+  <div class="kpi {{ 'alert' if free < 20e9 }}"><small>Free on the drive</small><b>{{ size(free) }}</b><span>of {{ size(disk_size) }}</span></div>
+  <div class="kpi accent"><small>Old projects</small><b>{{ size(old_bytes) }}</b><span>lost, no bid, or never picked up {{ old_days }}+ days after the bid date</span></div>
+</div>
+
+{% if groups %}
+<form method="post" action="/storage/review" id="storage-form">
+  <div class="filters">
+    <button type="button" class="ghost" id="pick-old" title="Lost, no bid, or still New {{ old_days }}+ days after the bid date. Never won jobs or work in progress.">Select old projects</button>
+    <button type="button" class="ghost" id="pick-none">Clear selection</button>
+    <span class="muted" id="picked" role="status">Nothing selected</span>
+    <button type="submit" id="review" disabled>Review and delete…</button>
+  </div>
+  {% for month, rows in groups %}
+  <h2>{{ month }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th class="check-col"><span class="sr-only">Select</span></th><th>Project</th><th>Stage</th><th>Last bid date</th><th>Last activity</th><th>Plans</th><th>Kept</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="{{ 'dim' if not r.files }}">
+        <td class="check-col">{% if r.files %}<input type="checkbox" name="project" value="{{ r.p.id }}" data-bytes="{{ r.bytes }}" data-old="{{ 1 if r.old else 0 }}" aria-label="Select {{ r.p.name }}">{% endif %}</td>
+        <td class="col-name"><a href="/projects/{{ r.p.id }}"><b>{{ r.p.name }}</b></a><br><span class="muted">{{ r.p.city or "" }}{% if r.assignee %}{{ " · " if r.p.city }}{{ r.assignee }}{% endif %}</span></td>
+        <td data-label="Stage"><span class="stage s-{{ r.p.decision }}">{{ STAGE_LABELS[r.p.decision] }}</span>{% if r.old %} <span class="pill">old</span>{% elif r.p.decision in ("won", "takeoff", "pricing", "reviewing", "submitted") %} <span class="pill" title="Won or in progress: never selected by Select old projects">kept</span>{% endif %}</td>
+        <td class="num" data-label="Last bid date">{{ local(r.due) if r.due else "—" }}</td>
+        <td class="num" data-label="Last activity">{{ local(r.last) }}</td>
+        <td class="num" data-label="Plans">{% if r.files %}{{ size(r.bytes) }} <span class="muted">· {{ r.files }} file{{ "s" if r.files != 1 }}</span>{% else %}<span class="muted">deleted {{ local(r.deleted_at) }}</span>{% endif %}</td>
+        <td data-label="Kept" class="muted small">{% if r.kept %}{{ r.kept }} bid file{{ "s" if r.kept != 1 }}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endfor %}
+</form>
+{% else %}
+<p class="empty">No plan sets are stored yet. They appear here once they're downloaded or added to the Projects folder.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var form = document.getElementById("storage-form"); if (!form) return;
+  var boxes = form.querySelectorAll('input[name="project"]'), out = document.getElementById("picked"), btn = document.getElementById("review");
+  function size(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB"; }
+  function update() {
+    var n = 0, bytes = 0;
+    boxes.forEach(function (b) { if (b.checked) { n += 1; bytes += +b.dataset.bytes; } });
+    out.textContent = n ? n + " project" + (n === 1 ? "" : "s") + " selected · about " + size(bytes) : "Nothing selected";
+    btn.disabled = !n;
+  }
+  boxes.forEach(function (b) { b.addEventListener("change", update); });
+  document.getElementById("pick-old").addEventListener("click", function () { boxes.forEach(function (b) { b.checked = b.dataset.old === "1"; }); update(); });
+  document.getElementById("pick-none").addEventListener("click", function () { boxes.forEach(function (b) { b.checked = false; }); update(); });
+  update();
+})();
+</script>
+{% endblock %}

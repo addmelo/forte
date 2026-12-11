@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proposal {{ prop.number }}</title>
+<style>
+  @page { size: A4; }
+  :root { --brand: #F15A35; --brand-strong: #C7441D; --ink: #1d232b; --muted: #5d6670; --line: #dfe3e8; --soft: #fbf1ec; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.4; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 14px; border-bottom: 3px solid var(--brand); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand img { height: 58px; }
+  .brand .co { font-size: 9pt; color: var(--muted); line-height: 1.45; }
+  .brand .co b { color: var(--ink); font-size: 10.5pt; }
+  .doc { text-align: right; }
+  .doc h1 { margin: 0 0 4px; font-size: 22pt; letter-spacing: 0.06em; color: var(--brand-strong); }
+  .doc table { margin-left: auto; border-collapse: collapse; font-size: 9pt; }
+  .doc td { padding: 1px 0 1px 12px; }
+  .doc td:first-child { color: var(--muted); }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 14px; }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+  .card h3 { margin: 0 0 4px; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: var(--brand-strong); }
+  .card .big { font-size: 11pt; font-weight: 700; }
+  .card div { margin: 1px 0; }
+  .muted { color: var(--muted); }
+  p.intro { margin: 0 0 12px; }
+  h2 { font-size: 10pt; text-transform: uppercase; letter-spacing: 0.08em; color: var(--brand-strong); margin: 16px 0 6px; }
+  table.scope { width: 100%; border-collapse: collapse; }
+  table.scope th { text-align: left; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+    border-bottom: 1.5px solid var(--ink); padding: 5px 6px; }
+  table.scope td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.scope tr.sec td { background: var(--soft); font-weight: 700; padding-top: 7px; padding-bottom: 7px; }
+  table.scope tr { break-inside: avoid; }
+  .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .total { display: flex; justify-content: flex-end; margin-top: 10px; }
+  .total div { background: var(--ink); color: #fff; border-radius: 6px; padding: 8px 14px; font-size: 12pt; }
+  .total b { margin-left: 18px; font-size: 14pt; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
+  ul { margin: 0; padding-left: 16px; }
+  li { margin: 2px 0; break-inside: avoid; }
+  .terms { font-size: 8.5pt; color: var(--muted); }
+  .keep { break-inside: avoid; }
+  .accept { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 10px; }
+  .sig { border-top: 1px solid var(--ink); padding-top: 4px; margin-top: 34px; font-size: 8.5pt; color: var(--muted); }
+  .sigrow { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  .who { font-weight: 700; color: var(--ink); font-size: 9.5pt; }
+  .internal-banner { background: #fff3cd; border: 1px solid #e0b100; color: #6b5200; padding: 6px 10px; border-radius: 6px; margin-bottom: 10px; font-weight: 700; }
+</style>
+</head>
+<body>
+{% if internal %}<div class="internal-banner">INTERNAL COPY: not for distribution. The check packet follows the proposal.</div>{% endif %}
+<header class="top">
+  <div class="brand">
+    {% if logo %}<img src="{{ logo }}" alt="{{ d.company }}">{% endif %}
+    <div class="co"><b>{{ d.company }}</b><br>{{ d.address }}<br>{{ d.phone }}{% if d.email %} · {{ d.email }}{% endif %}{% if d.website %}<br>{{ d.website }}{% endif %}{% if d.license_no %}<br>License {{ d.license_no }}{% endif %}</div>
+  </div>
+  <div class="doc">
+    <h1>PROPOSAL</h1>
+    <table>
+      <tr><td>Number</td><td><b>{{ prop.number }}{% if prop.revision > 1 %} R{{ prop.revision }}{% endif %}</b></td></tr>
+      <tr><td>Date</td><td>{{ date(issued) }}</td></tr>
+      <tr><td>Valid until</td><td>{{ date(valid_until) }}</td></tr>
+      {% if bid_due %}<tr><td>Bid due</td><td>{{ date(bid_due) }}</td></tr>{% endif %}
+    </table>
+  </div>
+</header>
+
+<section class="cards">
+  <div class="card">
+    <h3>Prepared for</h3>
+    <div class="big">{{ gc.name if gc else "—" }}</div>
+    {% if contact %}<div>{{ contact.name }}{% if contact.role %}, {{ contact.role }}{% endif %}</div>
+    {% if contact.email or contact.phone %}<div class="muted">{{ contact.email }}{% if contact.email and contact.phone %} · {% endif %}{{ contact.phone }}</div>{% endif %}{% endif %}
+  </div>
+  <div class="card">
+    <h3>Project</h3>
+    <div class="big">{{ project.name }}</div>
+    {% if project.city or project.state %}<div>{{ [project.city, project.state]|select|join(", ") }}</div>{% endif %}
+    {% if prop.plans_date %}<div class="muted">Plans and specifications: {{ prop.plans_date }}</div>{% endif %}
+    {% if addenda %}<div class="muted">Addenda acknowledged: {{ addenda }}</div>{% endif %}
+  </div>
+</section>
+
+{% if prop.intro %}<p class="intro">{{ prop.intro }}</p>{% endif %}
+
+<h2>Scope of work and price</h2>
+<table class="scope">
+  <thead><tr><th>Description</th>{% if prop.show_quantities %}<th class="num">Quantity</th>{% endif %}{% if prop.show_unit_prices %}<th class="num">Unit price</th>{% endif %}<th class="num">Amount</th></tr></thead>
+  <tbody>
+  {% for name, items in sections %}
+    {% if name %}<tr class="sec"><td colspan="{{ 2 + (1 if prop.show_quantities else 0) + (1 if prop.show_unit_prices else 0) }}">{{ name }}</td></tr>{% endif %}
+    {% for p in items %}
+    <tr>
+      <td>{{ p.line.description or name }}</td>
+      {% if prop.show_quantities %}<td class="num">{% if p.billed_qty is not none and p.line.lump_sum is none %}{{ "{:,.0f}".format(p.billed_qty) }} {{ p.line.unit }}{% else %}{{ "LS" if p.line.lump_sum is not none else "" }}{% endif %}</td>{% endif %}
+      {% if prop.show_unit_prices %}<td class="num">{% if p.unit_price is not none %}{{ money(p.unit_price) }}/{{ p.line.unit }}{% endif %}</td>{% endif %}
+      <td class="num">{{ money(p.amount) }}</td>
+    </tr>
+    {% endfor %}
+  {% endfor %}
+  {% if general_conditions and general_conditions|abs > 0.004 %}
+    <tr class="sec"><td colspan="{{ 2 + (1 if prop.show_quantities else 0) + (1 if prop.show_unit_prices else 0) }}">General conditions</td></tr>
+    <tr><td>Mobilization, equipment, supervision and job costs</td>{% if prop.show_quantities %}<td class="num">LS</td>{% endif %}{% if prop.show_unit_prices %}<td></td>{% endif %}<td class="num">{{ money(general_conditions) }}</td></tr>
+  {% endif %}
+  </tbody>
+</table>
+<div class="total"><div>Total{{ " (base bid)" if alternates }} <b>{{ money(total) }}</b></div></div>
+
+{% if alternates %}
+<div class="keep"><h2>Alternates (not included in the total)</h2><ul>{% for x in alternates %}<li>{{ x }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<div class="cols">
+  {% if inclusions %}<div class="keep"><h2>Included</h2><ul>{% for x in inclusions %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if exclusions %}<div class="keep"><h2>Not included</h2><ul>{% for x in exclusions %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+</div>
+{% if clarifications %}<div class="keep"><h2>Clarifications</h2><ul>{% for x in clarifications %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+
+{% if terms %}
+<div class="keep terms"><h2>Terms</h2><ul>{% for x in terms %}<li>{{ x.replace("the number of days shown above", valid_days ~ " days") }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if prop.show_acceptance %}
+<section class="keep">
+  <h2>Acceptance</h2>
+  <p class="terms" style="margin:0">{{ d.acceptance }}</p>
+  <div class="accept">
+    <div>
+      <div class="who">{{ gc.name if gc else "Contractor" }}</div>
+      <div class="sigrow"><div class="sig">Signature</div><div class="sig">Date</div></div>
+      <div class="sig">Name and title</div>
+    </div>
+    <div>
+      <div class="who">{{ d.company }}</div>
+      <div class="sigrow"><div class="sig">Signature</div><div class="sig">Date</div></div>
+      <div class="sig">{{ estimator.name }}{% if estimator.title %}, {{ estimator.title }}{% endif %}</div>
+    </div>
+  </div>
+</section>
+{% endif %}
+<p style="margin-top:18px; text-align:center; color:var(--muted)">Thank you for the opportunity to bid. Questions: {{ estimator.name }}{% if estimator.phone %} · {{ estimator.phone }}{% endif %}{% if estimator.email %} · {{ estimator.email }}{% endif %}</p>
+</body>
+</html>

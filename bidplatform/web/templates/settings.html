@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<h1>Settings</h1>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+<p class="sub">Signed in as {{ user.name }} · {{ ROLE_LABELS.get(user.role, user.role) }}.</p>
+<div class="settings-grid">
+  <a class="card setting" href="/account"><b>Your account</b><span class="muted">Change your password. Signed in as {{ user.username }}.</span></a>
+  <a class="card setting" href="/settings/my-email"><b>My email</b><span class="muted">Connect your mailbox to read, reply and send proposals from the board.</span></a>
+  {% if user.sees_all %}<a class="card setting" href="/price-list"><b>Price list</b><span class="muted">Material and labor prices per unit, added to proposals in one click.</span></a>{% endif %}
+  {% if user.is_admin %}
+  <a class="card setting" href="/settings/proposals"><b>Proposals</b><span class="muted">Company details, license number, standard terms and signer printed on every proposal.</span></a>
+  <a class="card setting" href="/team"><b>Team</b><span class="muted">Add estimators, change roles, reset passwords.</span></a>
+  {% endif %}
+  {% if user.sees_all %}<a class="card setting" href="/sync"><b>Imports</b><span class="muted">Load the latest Bid Board pull, see past imports, and check the plan folders on the PC.</span></a>{% endif %}
+  {% if user.is_admin %}
+  <a class="card setting" href="/storage"><b>Storage</b><span class="muted">Plan sets on the PC by date, and deleting old ones to free space.</span></a>
+  {% endif %}
+  {% if user.is_owner %}
+  <a class="card setting" href="/settings/email"><b>Shared intake mailbox</b><span class="muted">Optional: a shared inbox read for bid invites on every refresh (personal mailboxes are read too).</span></a>
+  <a class="card setting" href="/backups"><b>Backups</b><span class="muted">Daily database backups, and where the off-site copy goes.</span></a>
+  <form class="card setting" method="post" action="/settings/restart">
+    <b>Restart the board</b>
+    {% if can_restart %}
+    <span class="muted">Loads the latest updates and makes a backup. Takes about 15 seconds; everyone's work is already saved.</span>
+    <div><button type="submit">Restart now</button></div>
+    {% else %}
+    <span class="muted">Only available when the board is started with <code>start.bat</code>.</span>
+    {% endif %}
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

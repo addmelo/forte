@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{{ x.name }} · Supplier{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/suppliers", 'Suppliers') }}
+<h1>{{ x.name }}{% if not x.active %} <span class="pill">removed</span>{% endif %}</h1>
+<p class="sub">{% for m in x.materials %}<span class="pill">{{ m }}</span>{% else %}<span class="muted">Add what they sell below.</span>{% endfor %}</p>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+
+<div class="quick-links">
+  {% if x.phone %}<a class="button ghost" href="tel:{{ x.phone }}">Call {{ x.phone }}</a>{% endif %}
+  {% if x.email %}<a class="button ghost" href="mailto:{{ x.email }}">Email {{ x.email }}</a>{% endif %}
+  {% if x.website %}<a class="button ghost" href="{{ x.website if '://' in x.website else 'https://' ~ x.website }}" target="_blank" rel="noopener noreferrer">Website ↗</a>{% endif %}
+</div>
+
+
+<div class="two-col">
+  <section id="contacts">
+    <h2>Reps and contacts ({{ contacts|length }})</h2>
+    {% if contacts %}
+    <ul class="people">
+      {% for c in contacts %}
+      <li>
+        <span class="person-name"><span class="avatar" style="--h: {{ hue(c.id + 11) }}">{{ initials(c.name) }}</span><span><b>{{ c.name }}</b>{% if c.role or c.branch %}<small>{{ c.role }}{{ " · " if c.role and c.branch }}{{ c.branch }}</small>{% endif %}</span></span>
+        <span class="person-meta">
+          {% if c.email %}<a href="mailto:{{ c.email }}">{{ c.email }}</a>{% endif %}
+          {% if c.phone %}<a href="tel:{{ c.phone }}">{{ c.phone }}</a>{% endif %}
+        </span>
+        <details class="edit-contact"><summary class="link small">Edit</summary>
+          <form class="stack" method="post" action="/suppliers/contacts/{{ c.id }}">
+            <label for="en{{ c.id }}">Name</label><input id="en{{ c.id }}" name="name" value="{{ c.name }}" maxlength="200" required>
+            <label for="er{{ c.id }}">Role</label><input id="er{{ c.id }}" name="role" value="{{ c.role }}" maxlength="120">
+            <label for="eb{{ c.id }}">Branch</label><input id="eb{{ c.id }}" name="branch" value="{{ c.branch }}" maxlength="200">
+            <label for="ee{{ c.id }}">Email</label><input id="ee{{ c.id }}" name="email" value="{{ c.email }}" maxlength="200" inputmode="email">
+            <label for="ep{{ c.id }}">Phone</label><input id="ep{{ c.id }}" name="phone" value="{{ c.phone }}" maxlength="60" inputmode="tel">
+            <div class="inline"><button type="submit">Save</button>
+              <button type="submit" name="action" value="remove" class="ghost small" formnovalidate>Remove contact</button></div>
+          </form>
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No reps yet. Add the people you order from, quote with and call about deliveries.</p>{% endif %}
+    {% if removed_contacts %}<details class="muted small"><summary>Removed contacts ({{ removed_contacts|length }})</summary>
+      <ul class="plain">{% for c in removed_contacts %}<li>{{ c.name }}{% if c.role %} · {{ c.role }}{% endif %}
+        <form class="inline-form" method="post" action="/suppliers/contacts/{{ c.id }}"><input type="hidden" name="action" value="restore"><button type="submit" class="link small">Restore</button></form></li>{% endfor %}</ul>
+    </details>{% endif %}
+    <details class="card add-form" {{ "open" if not contacts }}>
+      <summary>Add a contact</summary>
+      <form class="stack" method="post" action="/suppliers/{{ x.id }}/contacts">
+        <label for="cn">Name</label><input id="cn" name="name" required maxlength="200">
+        <label for="cr">Role</label><input id="cr" name="role" maxlength="120" placeholder="Outside sales rep, Inside sales, Branch manager, Credit…">
+        <label for="cb">Branch</label><input id="cb" name="branch" maxlength="200" placeholder="Which store, if they have several">
+        <label for="ce">Email</label><input id="ce" name="email" maxlength="200" inputmode="email">
+        <label for="cp">Phone</label><input id="cp" name="phone" maxlength="60" inputmode="tel">
+        <button type="submit">Add contact</button>
+      </form>
+    </details>
+  </section>
+
+  <section id="details">
+    <h2>Details</h2>
+    <form class="card stack" method="post" action="/suppliers/{{ x.id }}">
+      <label for="dn">Name</label><input id="dn" name="name" value="{{ x.name }}" maxlength="200" required>
+      <label for="ds">What they sell <span class="muted">(separate with commas)</span></label><input id="ds" name="sells" value="{{ x.sells }}" maxlength="2000">
+      <label for="db">Branch / address</label><input id="db" name="branch" value="{{ x.branch }}" maxlength="300">
+      <label for="dp">Phone</label><input id="dp" name="phone" value="{{ x.phone }}" maxlength="60" inputmode="tel">
+      <label for="de">Orders / quotes email</label><input id="de" name="email" value="{{ x.email }}" maxlength="200" inputmode="email">
+      <label for="dw">Website</label><input id="dw" name="website" value="{{ x.website }}" maxlength="300">
+      <label for="da">Forte's account number</label><input id="da" name="account_no" value="{{ x.account_no }}" maxlength="100">
+      <label for="dt">Payment terms</label><input id="dt" name="terms" value="{{ x.terms }}" maxlength="200" placeholder="e.g. Net 30, 2% 10">
+      <button type="submit">Save</button>
+    </form>
+    <form method="post" action="/suppliers/{{ x.id }}/remove" class="inline" {% if x.active %}onsubmit="return confirm('Remove {{ x.name }} from the supplier list? Contacts and notes are kept and you can add it back.')"{% endif %}>
+      <button type="submit" class="ghost small">{{ "Remove supplier" if x.active else "Add back to the list" }}</button></form>
+  </section>
+</div>
+
+<h2 id="notes">Notes</h2>
+<form class="card stack" method="post" action="/suppliers/{{ x.id }}/notes">
+  <label for="nt">Add a note about {{ x.name }}</label>
+  <textarea id="nt" name="text" required maxlength="5000" placeholder="Pricing, lead times, delivery days, who's good to work with…"></textarea>
+  <div><button type="submit">Add note</button></div>
+</form>
+{% if notes %}
+<ol class="history notes-log">
+  {% for n in notes %}<li><span class="muted num">{{ local(n.at) }}</span> <b>{{ n.who }}</b><div class="note-text">{{ n.text }}</div></li>{% endfor %}
+</ol>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Proposal settings{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/settings", 'Settings') }}
+<h1>Proposals</h1>
+<p class="sub">Printed on every proposal. Each proposal can still change its own validity and wording. The estimator assigned to a project signs it, with the title, phone and email from their own account (blanks use the company's).</p>
+{% if msg %}<p class="notice" role="status">Saved.</p>{% endif %}
+<form class="card stack" method="post" action="/settings/proposals">
+  <div class="form-grid">
+    <div class="field"><label>Company</label><span>{{ d.company }}</span></div>
+    <div class="field wide"><label for="address">Address</label><input id="address" name="address" value="{{ d.address }}"></div>
+    <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" value="{{ d.phone }}"></div>
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" value="{{ d.email }}"><span class="hint">Used if an estimator has none.</span></div>
+    <div class="field"><label for="website">Website</label><input id="website" name="website" value="{{ d.website }}"></div>
+    <div class="field"><label for="license_no">Contractor license number</label><input id="license_no" name="license_no" value="{{ d.license_no }}" placeholder="Printed under the address"></div>
+    <div class="field"><label for="valid_days">Price valid (days)</label><input id="valid_days" name="valid_days" inputmode="numeric" value="{{ d.valid_days }}"></div>
+    <div class="field"><label for="signer_name">Default signer</label><input id="signer_name" name="signer_name" value="{{ d.signer_name }}"><span class="hint">Signs when no estimator is assigned.</span></div>
+    <div class="field"><label for="signer_title">Default signer's title</label><input id="signer_title" name="signer_title" value="{{ d.signer_title }}"></div>
+    <h3 class="form-section wide">Estimate defaults for new proposals</h3>
+    <div class="field"><label for="waste_pct">Waste %</label><input id="waste_pct" name="waste_pct" value="{{ '%g'|format(d.waste_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="tax_pct">Sales tax on material %</label><input id="tax_pct" name="tax_pct" value="{{ '%g'|format(d.tax_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="markup_pct">Markup %</label><input id="markup_pct" name="markup_pct" value="{{ '%g'|format(d.markup_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="material_markup_pct">Material markup %</label><input id="material_markup_pct" name="material_markup_pct" value="{{ '%g'|format(d.material_markup_pct) if d.material_markup_pct is not none else '' }}" placeholder="same as markup" inputmode="decimal"></div>
+    <div class="field"><label for="labor_markup_pct">Labor markup %</label><input id="labor_markup_pct" name="labor_markup_pct" value="{{ '%g'|format(d.labor_markup_pct) if d.labor_markup_pct is not none else '' }}" placeholder="same as markup" inputmode="decimal"></div>
+    <div class="field"><label for="contingency_pct">Contingency %</label><input id="contingency_pct" name="contingency_pct" value="{{ '%g'|format(d.contingency_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="insurance_pct">Insurance %</label><input id="insurance_pct" name="insurance_pct" value="{{ '%g'|format(d.insurance_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="bond_pct">Bond %</label><input id="bond_pct" name="bond_pct" value="{{ '%g'|format(d.bond_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="round_to">Round totals up to</label><select id="round_to" name="round_to">{% for v, lab in [(0, "No rounding"), (10, "$10"), (50, "$50"), (100, "$100"), (500, "$500"), (1000, "$1,000")] %}<option value="{{ v }}" {{ "selected" if d.round_to == v }}>{{ lab }}</option>{% endfor %}</select></div>
+    <h3 class="form-section wide">Wording</h3>
+    <div class="field wide"><label for="terms">Terms (one per line)</label><textarea id="terms" name="terms" rows="8">{{ d.terms }}</textarea>
+      <span class="hint">These are starting wording, not legal advice: have them checked against your subcontracts.</span></div>
+    <div class="field wide"><label for="acceptance">Acceptance wording <span class="muted small">(printed only on proposals where the acceptance / signature section is turned on)</span></label><textarea id="acceptance" name="acceptance" rows="3">{{ d.acceptance }}</textarea></div>
+    <h3 class="form-section wide">Starter lists</h3>
+    <p class="hint wide" style="margin:0">Added to a proposal only when the estimator clicks "+ starter list". One item per line; leave a list empty to hide its button.</p>
+    <div class="field wide-half"><label for="starter_exclusions">Not included</label><textarea id="starter_exclusions" name="starter_exclusions" rows="10">{{ d.starter_exclusions or "" }}</textarea></div>
+    <div class="field wide-half"><label for="starter_clarifications">Clarifications</label><textarea id="starter_clarifications" name="starter_clarifications" rows="10">{{ d.starter_clarifications or "" }}</textarea></div>
+  </div>
+  <div><button type="submit">Save</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Your account{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+<div class="narrow">
+  {{ back("/settings", 'Settings') }}
+<h1>{{ user.name }}</h1>
+  <p class="sub">Username <b>{{ user.username }}</b> · {{ ROLE_LABELS.get(user.role, user.role) }}</p>
+  {% if done %}<p class="notice ok" role="status">Password changed. Other devices have been signed out.</p>{% endif %}
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if saved %}<p class="notice ok" role="status">Your details are saved.</p>{% endif %}
+  <h2>Your details</h2>
+  <form class="card stack" method="post" action="/account/details">
+    <span class="muted small">Your name shows across the board and, with your title, phone and email, on proposals for projects assigned to you. Blank phone or email uses the company's ({{ company_phone }} · {{ company_email }}).</span>
+    <label for="name">Name</label>
+    <input id="name" name="name" value="{{ me.name }}" maxlength="120" required autocomplete="name">
+    <label for="title">Title</label>
+    <input id="title" name="title" value="{{ me.title }}" maxlength="120" placeholder="e.g. Estimator">
+    <label for="phone">Phone</label>
+    <input id="phone" name="phone" type="tel" value="{{ me.phone }}" maxlength="60" autocomplete="tel">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" value="{{ me.email }}" maxlength="200" autocomplete="email">
+    <button type="submit">Save details</button>
+  </form>
+  <h2>Appearance</h2>
+  <div class="card stack">
+    <span class="muted small">The board follows your computer's or phone's light and dark setting. Choose Light or Dark only to override it on this device.</span>
+    <div class="segmented" role="radiogroup" aria-label="Appearance">
+      <label><input type="radio" name="appearance" value=""> Match system</label>
+      <label><input type="radio" name="appearance" value="light"> Light</label>
+      <label><input type="radio" name="appearance" value="dark"> Dark</label>
+    </div>
+  </div>
+  <h2>Change password</h2>
+  <form class="card stack" method="post" action="/account">
+    <label for="current">Current password</label>
+    <input id="current" name="current" type="password" autocomplete="current-password" required>
+    <label for="new">New password <span class="muted">(at least 10 characters)</span></label>
+    <input id="new" name="new" type="password" autocomplete="new-password" required minlength="10">
+    <label for="new2">Repeat new password</label>
+    <input id="new2" name="new2" type="password" autocomplete="new-password" required minlength="10">
+    <button type="submit">Change password</button>
+  </form>
+  <h2>Sign out</h2>
+  <form method="post" action="/logout" class="card inline" style="justify-content:space-between">
+    <span class="muted">Sign out of the board on this device.</span>
+    <button type="submit" class="ghost">Sign out</button>
+  </form>
+</div>
+<script>
+(function () {
+  var root = document.documentElement, cur = "";
+  try { cur = localStorage.getItem("theme") || ""; } catch (e) {}
+  document.querySelectorAll('input[name=appearance]').forEach(function (r) {
+    r.checked = r.value === cur;
+    r.addEventListener("change", function () {
+      if (r.value) { root.dataset.theme = r.value; } else { delete root.dataset.theme; }
+      try { r.value ? localStorage.setItem("theme", r.value) : localStorage.removeItem("theme"); } catch (e) {}
+    });
+  });
+})();
+</script>
+{% endblock %}

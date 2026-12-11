@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Price list{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/settings", 'Settings') }}
+<h1>Price list</h1>
+<p class="sub">Forte's material and labor prices per unit. Add them to any proposal from its scope table; the proposal keeps a copy, so changing a price here doesn't change bids already made.</p>
+{% if msg %}<p class="notice" role="status">{{ "Saved." if msg == "saved" else msg }}</p>{% endif %}
+<form class="card stack" method="post" action="/price-list" id="pl">
+  <div class="table-wrap"><table class="lines" id="items">
+    <colgroup><col style="width:260px"><col style="width:140px"><col style="width:70px"><col style="width:110px"><col style="width:110px"><col><col style="width:28px"></colgroup>
+    <thead><tr><th>Item</th><th>Trade</th><th>Unit</th><th class="num">Material $/u<br><span class="small">before tax</span></th><th class="num">Labor $/u</th><th>Notes (supplier, product, crew)</th><th></th></tr></thead>
+    <tbody>
+    {% for i in items %}
+      <tr>
+        <td><input type="hidden" name="id" value="{{ i.id }}"><input name="name" value="{{ i.name }}" required aria-label="Item"></td>
+        <td><input name="section" value="{{ i.section }}" list="sections" aria-label="Trade"></td>
+        <td><select name="unit" aria-label="Unit">{% for un in units %}<option {{ "selected" if un == i.unit }}>{{ un }}</option>{% endfor %}</select></td>
+        <td><input name="material" class="n" value="{{ '%g'|format(i.material) if i.material is not none else '' }}" inputmode="decimal" aria-label="Material per unit"></td>
+        <td><input name="labor" class="n" value="{{ '%g'|format(i.labor) if i.labor is not none else '' }}" inputmode="decimal" aria-label="Labor per unit"></td>
+        <td><input name="notes" value="{{ i.notes }}" aria-label="Notes"><input type="hidden" name="active" value="1"></td>
+        <td><button type="button" class="link muted del" aria-label="Remove">✕</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <datalist id="sections">{% for t in ["Masonry", "Stone veneer", "Cast stone", "EIFS", "Stucco", "Siding", "Metal panels", "Air and water barrier", "Waterproofing", "Sheet metal", "Fascia and soffit"] %}<option value="{{ t }}">{% endfor %}</datalist>
+  <div class="inline"><button type="button" class="ghost" id="add">+ Add an item</button>
+    <span class="muted small">Example: "EIFS system, standard" · EIFS · SF · material 3.80 · labor 4.50. Removing a row deletes it when you save.</span></div>
+  <div><button type="submit">Save price list</button></div>
+</form>
+<template id="tpl"><tr>
+  <td><input type="hidden" name="id" value=""><input name="name" aria-label="Item"></td>
+  <td><input name="section" list="sections" aria-label="Trade"></td>
+  <td><select name="unit" aria-label="Unit">{% for un in units %}<option>{{ un }}</option>{% endfor %}</select></td>
+  <td><input name="material" class="n" inputmode="decimal" aria-label="Material per unit"></td>
+  <td><input name="labor" class="n" inputmode="decimal" aria-label="Labor per unit"></td>
+  <td><input name="notes" aria-label="Notes"><input type="hidden" name="active" value="1"></td>
+  <td><button type="button" class="link muted del" aria-label="Remove">✕</button></td>
+</tr></template>
+<script>
+(function () {
+  var tb = document.querySelector("#items tbody");
+  function add() { tb.appendChild(document.getElementById("tpl").content.cloneNode(true)); tb.querySelector("tr:last-child [name=name]").focus(); }
+  document.getElementById("add").addEventListener("click", add);
+  tb.addEventListener("click", function (e) { if (e.target.classList.contains("del")) e.target.closest("tr").remove(); });
+  if (!tb.querySelector("tr")) add();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>{% if closed_rows is not none %}Closed bids{% elif who == "me" or not user.sees_all %}My projects{% else %}Bid board{% endif %}</h1>
+    <p class="sub">{% if closed_rows is not none %}Won, lost and no-bid projects, most recently closed first.{% else %}Ranked by due date, size, scope fit and how many GCs are bidding.{% if last_sync %} Last import {{ local(last_sync.started_at) }}.{% endif %}{% endif %}</p>
+  </div>
+  <div class="head-actions">
+    <a class="button" href="/projects/new">+ New project</a>
+    {% include "_refresh.html" %}
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi {{ 'alert' if kpis.due_48 }}"><small>Due this week</small><b>{{ kpis.due_week }}</b><span>{{ kpis.due_48 }} in the next 48 hours</span></div>
+  <div class="kpi"><small>Open projects</small><b>{{ kpis.open }}</b><span>{{ kpis.tier_a }} Tier A</span></div>
+  {% if user.sees_all %}<a class="kpi" href="/board?who=none"><small>Unassigned</small><b>{{ kpis.unassigned }}</b><span>need an estimator</span></a>{% endif %}
+  <a class="kpi accent" href="/board?who=me"><small>Assigned to me</small><b>{{ mine }}</b><span>open projects</span></a>
+  <a class="kpi {{ 'alert' if kpis.past_due }}" href="/past-due?who={{ who }}&days=90"><small>Past due</small><b>{{ kpis.past_due }}</b><span>not submitted, 90 days</span></a>
+  <a class="kpi" href="/board?stage=closed&who={{ who }}"><small>Win rate</small><b>{% if kpis.win_rate is not none %}{{ (kpis.win_rate * 100)|round|int }}%{% else %}—{% endif %}</b>
+    <span>{% if kpis.won + kpis.lost %}{{ kpis.won }} won · {{ kpis.lost }} lost{% else %}mark bids Won or Lost to track it{% endif %}</span></a>
+</div>
+
+<form class="filters" method="get" action="/board">
+  {% if user.sees_all %}
+  <label for="f-who">Estimator</label>
+  <select id="f-who" name="who" onchange="this.form.submit()">
+    <option value="all" {{ "selected" if who == "all" }}>Everyone</option>
+    <option value="me" {{ "selected" if who == "me" }}>Me</option>
+    <option value="none" {{ "selected" if who == "none" }}>Unassigned</option>
+    {% for id, name in team %}<option value="{{ id }}" {{ "selected" if who == id|string }}>{{ name }}</option>{% endfor %}
+  </select>
+  {% else %}<input type="hidden" name="who" value="{{ who }}">{% endif %}
+  <label for="f-stage">Stage</label>
+  <select id="f-stage" name="stage" onchange="this.form.submit()">
+    <option value="">All open stages</option>
+    <optgroup label="Open">
+    {% for k, label in OPEN_STAGES %}<option value="{{ k }}" {{ "selected" if stage == k }}>{{ label }}</option>{% endfor %}
+    </optgroup>
+    <optgroup label="Closed">
+      <option value="closed" {{ "selected" if stage == "closed" }}>All closed</option>
+    {% for k, label in CLOSED_LIST %}<option value="{{ k }}" {{ "selected" if stage == k }}>{{ label }}</option>{% endfor %}
+    </optgroup>
+  </select>
+  {% if closed_rows is none %}
+  <span class="sort-pick">
+    <label for="f-sort">Sort</label>
+    <select id="f-sort" name="sort" onchange="this.form.dir.value=''; this.form.submit()">
+      {% for k, v in SORTS.items() %}<option value="{{ k }}" {{ "selected" if sort == k }}>{{ v[0] }}</option>{% endfor %}
+    </select>
+    <select name="dir" aria-label="Order" onchange="this.form.submit()">
+      <option value="asc" {{ "selected" if dir == "asc" }}>{{ "Soonest first" if sort == "due" else "A to Z / low to high" }}</option>
+      <option value="desc" {{ "selected" if dir == "desc" }}>{{ "Latest first" if sort == "due" else "Z to A / high to low" }}</option>
+    </select>
+  </span>
+  {% endif %}
+  <noscript><button type="submit">Filter</button></noscript>
+  {% if closed_rows is not none %}
+  <span class="muted">{{ closed_rows|length }} closed{% if stage == "closed" %} · {% for k, label in CLOSED_LIST %}{{ label }} {{ closed_counts[k] }}{{ " · " if not loop.last }}{% endfor %}{% endif %}</span>
+  {% else %}
+  <span class="muted">Showing {{ active|length }} of {{ total_open }} · <span class="tier A">A</span> {{ counts.A }} <span class="tier B">B</span> {{ counts.B }} <span class="tier C">C</span> {{ counts.C }}</span>
+  {% endif %}
+</form>
+
+{% if closed_rows is not none %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Project</th><th>Result</th><th>Closed</th><th>Closed by</th><th>GCs</th><th>Estimator</th></tr></thead>
+  <tbody>
+  {% for r in closed_rows %}
+    <tr>
+      <td class="col-name"><a href="/projects/{{ r.p.id }}"><b>{{ r.p.name }}</b></a><br><span class="muted">{{ r.p.city or "" }}</span></td>
+      <td data-label="Result"><span class="stage s-{{ r.p.decision }}">{{ STAGE_LABELS[r.p.decision] }}</span></td>
+      <td class="num" data-label="Closed">{% if r.when %}{{ local(r.when) }}{% else %}<span class="muted">At import</span>{% endif %}</td>
+      <td data-label="Closed by">{{ r.by or "—" }}</td>
+      <td class="num" data-label="GCs">{{ r.gcs }}</td>
+      <td data-label="Estimator">{% if r.assignee %}<span class="person"><span class="avatar" style="--h: {{ hue(r.p.assignee_id) }}">{{ initials(r.assignee) }}</span>{{ r.assignee }}</span>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="empty">No {{ "closed projects" if stage == "closed" else STAGE_LABELS[stage]|lower ~ " projects" }} yet{% if who != "all" %} for this estimator{% endif %}. Drag a card onto Won, Lost or No bid on the <a href="/pipeline">Pipeline</a> to close it.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+
+{% macro sorth(key) -%}
+  {%- set label = SORTS[key][0] -%}
+  {%- set on = sort == key -%}
+  {%- set next = ("asc" if dir == "desc" else "desc") if on else SORTS[key][1] -%}
+  <th aria-sort="{{ ('ascending' if dir == 'asc' else 'descending') if on else 'none' }}" class="sortable{{ ' on' if on }}">
+    <a href="/board?who={{ who }}&stage={{ stage }}&sort={{ key }}&dir={{ next }}" title="Sort by {{ label|lower }}">{{ label }}<span class="arrow" aria-hidden="true">{% if on %}{{ "▲" if dir == "asc" else "▼" }}{% else %}↕{% endif %}</span></a>
+  </th>
+{%- endmacro %}
+{% if assigned_msg %}<p class="notice" role="status">{{ assigned_msg }}</p>{% endif %}
+{% if user.can_assign %}
+<form id="bulk" method="post" action="/projects/assign" class="bulk-bar" hidden>
+  <input type="hidden" name="next" value="{{ here }}">
+  <b id="bulk-count">0 selected</b>
+  <label for="bulk-who">Assign to</label>
+  <select id="bulk-who" name="assignee" required>
+    <option value="" disabled selected>Pick an estimator</option>
+    {% for id, name in team %}<option value="{{ id }}">{{ name }}{% if id == user.id %} (me){% endif %}</option>{% endfor %}
+    <option value="none">Unassigned (remove estimator)</option>
+  </select>
+  <button type="submit">Apply</button>
+  <button type="button" class="ghost" id="bulk-clear">Clear</button>
+</form>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr>
+    {% if user.can_assign %}<th class="check-col"><input type="checkbox" id="pick-all" aria-label="Select all projects shown"></th>{% endif %}
+    {{ sorth("tier") }}{{ sorth("project") }}{{ sorth("due") }}{{ sorth("size") }}{{ sorth("packages") }}{{ sorth("gcs") }}{{ sorth("stage") }}{{ sorth("estimator") }}{{ sorth("score") }}
+  </tr></thead>
+  <tbody>
+  {% for s in active %}
+    <tr>
+      {% if user.can_assign %}<td class="check-col"><input type="checkbox" name="project" value="{{ s.project.id }}" form="bulk" class="pick" aria-label="Select {{ s.project.name }}"></td>{% endif %}
+      <td><span class="tier {{ s.tier }}">{{ s.tier }}</span></td>
+      <td class="col-name"><a href="/projects/{{ s.project.id }}"><b>{{ s.project.name }}</b></a><br>
+          <span class="muted">{{ s.project.city or "" }}{% if nfiles.get(s.project.id) %}{{ " · " if s.project.city }}<a class="files-link" href="/projects/{{ s.project.id }}#files">{{ nfiles[s.project.id] }} file{{ "s" if nfiles[s.project.id] != 1 }}</a>{% endif %}</span></td>
+      <td class="num due-cell" data-label="Due"><span class="d">{{ day_label(s.first_due) }}</span><br>
+          <span class="d"><span class="muted">{{ time_label(s.first_due) }}</span>{% if s.first_due %} · {% endif %}<span class="{{ 'soon' if s.rush else 'muted' }}">{{ days_left(s.days_left) }}</span></span>{% if s.rush %} <span class="pill rush" title="Due within 2 days: check there is time for a full takeoff">Rush</span>{% endif %}</td>
+      <td class="num" data-label="Size">{{ sf(s.project.size_sf) }}</td>
+      <td data-label="Packages" class="col-pk">
+        {% set allp = s.envelope + s.other + s.outside %}
+        {% if not s.in_trades %}<span class="pill outside-only" title="No package in Forte's trades: decide whether to bid, or mark No bid">Other trades only</span><br>{% endif %}
+        {% for t in allp[:4] %}<span class="pill {{ 'env' if t in s.envelope }}{{ ' outside' if t in s.outside }}"{% if t in s.outside %} title="Outside Forte's trades"{% endif %}>{{ t }}</span>{% endfor %}
+        {% if allp|length > 4 %}<span class="pill more" title="{{ allp[4:]|join(', ') }}">+{{ allp|length - 4 }} more</span>{% endif %}
+      </td>
+      <td data-label="GCs" class="col-gc"><b class="num">{{ s.gcs|length }}</b> <span class="gc-names">{{ s.gcs|join(", ") }}</span></td>
+      <td data-label="Stage"><span class="stage s-{{ s.project.decision }}">{{ STAGE_LABELS[s.project.decision] }}</span></td>
+      <td data-label="Estimator">{% if user.can_assign %}
+        <select class="assign" data-pid="{{ s.project.id }}" aria-label="Estimator for {{ s.project.name }}">
+          <option value="" {{ "selected" if not s.project.assignee_id }}>Unassigned</option>
+          {% for id, name in team %}<option value="{{ id }}" {{ "selected" if id == s.project.assignee_id }}>{{ name }}</option>{% endfor %}
+          {% if s.project.assignee_id and s.project.assignee_id not in team|map(attribute=0)|list %}<option value="{{ s.project.assignee_id }}" selected>{{ s.assignee }} (inactive)</option>{% endif %}
+        </select><span class="assign-state small" aria-live="polite"></span>
+        {% elif s.assignee %}<span class="person"><span class="avatar" style="--h: {{ hue(s.project.assignee_id) }}">{{ initials(s.assignee) }}</span>{{ s.assignee }}</span>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+      <td class="num" data-label="Score">{{ "%.1f"|format(s.score) }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="{{ 10 if user.can_assign else 9 }}" class="empty">{% if who != "all" or stage %}No open projects match these filters. <a href="/board">Show all</a>.{% else %}No open projects. An admin can import the latest Bid Board on the Sync page.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<details class="not-on-board" {{ "open" if show == "all" }}>
+<summary><h2>Not on the board ({{ inactive|length }})</h2> <span class="muted small">Past due, closed by the GC, or won / lost / no bid. Click to show or hide.</span></summary>
+{% if inactive %}
+<table>
+  <thead><tr><th>Project</th><th>City</th><th>Stage</th><th>Why</th></tr></thead>
+  <tbody>
+  {% for s in inactive|sort(attribute="project.name") %}
+    <tr>
+      <td><a href="/projects/{{ s.project.id }}">{{ s.project.name }}</a></td>
+      <td data-label="City">{{ s.project.city or "—" }}</td>
+      <td data-label="Stage"><span class="stage s-{{ s.project.decision }}">{{ STAGE_LABELS[s.project.decision] }}</span></td>
+      <td data-label="Why">{{ why_off.get(s.project.id, "") }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="muted">Nothing here.</p>{% endif %}
+<p class="muted small">Won, lost and no-bid projects with dates and who closed them are under <a href="/board?stage=closed&who={{ who }}">Closed</a>.</p>
+</details>
+{% endif %}
+{% if user.can_assign and closed_rows is none %}
+<script>
+(function () {
+  // Change one estimator right in the table: saves at once, no reload.
+  document.querySelectorAll("select.assign").forEach(function (sel) {
+    var before = sel.value, state = sel.nextElementSibling;
+    sel.addEventListener("change", function () {
+      var body = new URLSearchParams({ assignee: sel.value });
+      sel.disabled = true; state.textContent = "Saving…"; state.className = "assign-state small muted";
+      fetch("/projects/" + sel.dataset.pid + "/assign", { method: "POST", body: body, credentials: "same-origin",
+            headers: { "accept": "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function () { before = sel.value; state.textContent = "Saved"; state.className = "assign-state small ok";
+                            setTimeout(function () { state.textContent = ""; }, 2500); })
+        .catch(function () { sel.value = before; state.textContent = "Not saved, try again"; state.className = "assign-state small soon"; })
+        .finally(function () { sel.disabled = false; });
+    });
+  });
+  // Tick several projects, then assign them all at once.
+  var bulk = document.getElementById("bulk"), all = document.getElementById("pick-all"),
+      picks = Array.prototype.slice.call(document.querySelectorAll("input.pick")),
+      count = document.getElementById("bulk-count");
+  function update() {
+    var n = picks.filter(function (p) { return p.checked; }).length;
+    bulk.hidden = n === 0; count.textContent = n + " selected";
+    all.checked = n > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length;
+  }
+  picks.forEach(function (p) { p.addEventListener("change", update); });
+  all.addEventListener("change", function () { picks.forEach(function (p) { p.checked = all.checked; }); update(); });
+  document.getElementById("bulk-clear").addEventListener("click", function () { picks.forEach(function (p) { p.checked = false; }); update(); });
+})();
+</script>
+{% endif %}
+{% endblock %}

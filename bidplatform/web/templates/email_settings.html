@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Email settings{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/settings", 'Settings') }}
+<h1>Email</h1>
+<p class="sub">The board reads this mailbox with every Refresh bids and the morning refresh. It only reads: nothing is marked read, moved, deleted or sent.</p>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+<div class="card stack">
+  <b>What it does with each email</b>
+  <ul class="plain-list small">
+    <li><b>Invites</b> (Invitation to Bid, ITB, RFP, "bids due"...) with a project name, due date and trade go onto the board as invites. Attached plans are saved to the project's Drawings folder; Dropbox and Google Drive file links are downloaded; other plan links are listed on the project.</li>
+    <li><b>Possible invites</b> missing a detail wait on the <a href="/email">Email page</a> to add or dismiss.</li>
+    <li><b>GC emails</b>: mail from a GC on the board, or about a project on the board, is logged on the project and the GC, and the sender is added to the GC's contacts (name, email, phone and title from the signature).</li>
+    <li>Everything else is skipped; only its message ID is kept so it isn't read twice.</li>
+    <li>BuildingConnected invite emails are skipped as invites, since the Bid Board pull already brings them in.</li>
+  </ul>
+</div>
+{% if not on_pc %}<p class="notice">For safety, the mailbox can only be set up from a browser on the board's PC. Open the board there to change these.</p>{% endif %}
+<form class="card stack" method="post" action="/settings/email">
+  <div class="form-grid">
+    <div><label for="host">Mail server (IMAP)</label><input id="host" name="host" value="{{ a.host or mail_defaults.mail_server }}" placeholder="{{ mail_defaults.mail_server }}" {{ "disabled" if not on_pc }}></div>
+    <div><label for="port" style="display:block">Port</label><input id="port" name="port" value="{{ a.port }}" inputmode="numeric" {{ "disabled" if not on_pc }}></div>
+    <div><label for="username">Email address / user name</label><input id="username" name="username" value="{{ a.username }}" autocomplete="off" {{ "disabled" if not on_pc }}></div>
+    <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" placeholder="{{ 'Saved. Leave blank to keep it' if a.password else '' }}" {{ "disabled" if not on_pc }}></div>
+    <div><label for="folders">Folders to read</label><input id="folders" name="folders" value="{{ a.folders }}" placeholder="INBOX, Sent" {{ "disabled" if not on_pc }}></div>
+    <div><label for="lookback_days" style="display:block">First read goes back (days)</label><input id="lookback_days" name="lookback_days" value="{{ a.lookback_days }}" inputmode="numeric" {{ "disabled" if not on_pc }}></div>
+    <label class="check wide"><input type="checkbox" name="enabled" value="1" {{ "checked" if a.enabled }} {{ "disabled" if not on_pc }}> Read this mailbox on every refresh</label>
+  </div>
+  <p class="muted small" style="margin:0">The password is kept in a file on this PC next to the database (data\mail_account.json), not in the database, so it never goes into backups. Add "Sent" (or "INBOX.Sent", depending on the server) to also log emails Forte sends to GCs.</p>
+  {% if on_pc %}
+  <div class="inline">
+    <button type="submit" name="action" value="save">Save</button>
+    <button type="submit" name="action" value="test" class="ghost">Save and test the connection</button>
+    <button type="submit" name="action" value="read" class="ghost">Save and read email now</button>
+  </div>
+  {% endif %}
+</form>
+{% if mail_status.finished %}<p class="muted small">Last read {{ local(mail_status.finished) }}: {{ mail_status.message }}</p>{% endif %}
+{% endblock %}

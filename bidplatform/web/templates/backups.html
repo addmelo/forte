@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Backups{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/settings", 'Settings') }}
+<h1>Backups</h1>
+<p class="sub">The database (projects, stages, notes, contacts, history, accounts) is copied once a day. Plan files stay in the Projects folder and aren't included.</p>
+{% if ok %}<p class="notice ok">{{ ok }}</p>{% endif %}
+{% if msg %}<p class="notice error">{{ msg }}</p>{% endif %}
+{% if status.error %}<p class="notice error">The last automatic backup failed: {{ status.error }}</p>{% endif %}
+
+{% if not available %}
+<p class="notice">This board uses a hosted database, so its host's backups apply.</p>
+{% else %}
+<div class="two-col">
+  <section class="card stack">
+    <b>On this PC</b>
+    <span class="muted"><code>{{ local_dir }}</code> · keeps the last 14 days</span>
+    {% if local_files %}<ul class="plain-list">{% for f in local_files[:5] %}<li class="num">{{ f.name }} <span class="muted">{{ mb(f.size) }} · {{ local(f.at) }}</span></li>{% endfor %}</ul>
+    {% else %}<span class="muted">No backups yet.</span>{% endif %}
+    <form method="post" action="/backups/now"><button type="submit">Back up now</button></form>
+  </section>
+
+  <section class="card stack">
+    <b>Off-site copy</b>
+    {% if offsite %}
+      <span class="muted"><code>{{ offsite }}</code> · keeps the last 30 days</span>
+      {% if not offsite_ok %}<span class="soon">That folder isn't available right now. Is Google Drive running?</span>
+      {% elif offsite_files %}<span>Latest: {{ offsite_files[0].name }} <span class="muted">{{ local(offsite_files[0].at) }}</span></span>{% endif %}
+    {% else %}
+      <span class="soon">Not set up. If this PC's drive fails, the backups above go with it.</span>
+    {% endif %}
+    {% if on_pc %}
+    <form class="stack" method="post" action="/backups/offsite">
+      <label for="folder">Folder that syncs to the cloud</label>
+      <input type="text" id="folder" name="folder" value="{{ offsite }}" placeholder="G:\My Drive\Forte backups">
+      <span class="muted small">Install Google Drive (or OneDrive), make a folder in it, and paste its full path here.</span>
+      <div class="inline"><button type="submit">Save folder</button>{% if offsite %}<button type="submit" name="clear" value="1" class="ghost">Turn off</button>{% endif %}</div>
+    </form>
+    {% else %}
+    <span class="muted small">For safety, the off-site folder can only be changed on the PC that runs the board (open localhost:8000 there).</span>
+    {% endif %}
+  </section>
+</div>
+
+<h2>Restoring a backup</h2>
+<ol class="plain-list numbered">
+  <li>Close the <code>start.bat</code> window so the board stops.</li>
+  <li>Rename <code>bidplatform.db</code> in the <code>bid_platform</code> folder to <code>bidplatform-old.db</code>.</li>
+  <li>Copy the backup you want into the <code>bid_platform</code> folder and rename it <code>bidplatform.db</code>.</li>
+  <li>Start <code>start.bat</code> again.</li>
+</ol>
+{% endif %}
+{% endblock %}

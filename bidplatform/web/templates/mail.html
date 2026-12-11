@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% from "_mail_icons.html" import ic %}
+{% block title %}{% block mail_title %}Email{% endblock %}{% endblock %}
+{% block body %}
+<div class="mailapp {{ 'has-open' if open_key }}">
+<script>   /* this device's reading layout, before the page paints */
+(function (app) { try {
+  if ({{ "true" if open_key else "false" }} && localStorage.getItem("mailWide") === "1") app.classList.add("reading-wide");
+  var w = parseInt(localStorage.getItem("mailListW"), 10); if (w) app.style.setProperty("--list-w", w + "px");
+} catch (e) {} })(document.currentScript.parentElement);
+</script>
+{% include "_mail_head.html" %}
+<p class="notice" role="status" id="mail-msg" {{ "hidden" if not msg }}>{{ msg }}</p>
+<div class="mail-layout">
+  {% include "_mail_nav.html" %}
+  <section class="mail-list" aria-label="Messages">
+    {% include "_mail_folders_btn.html" %}
+    {% if can_manage %}
+    <details class="card folder-manage">
+      <summary class="small">Folder: {{ folder }} · rename or delete</summary>
+      <div class="inline">
+        <form method="post" action="/mail/folders" class="inline"><input type="hidden" name="action" value="rename"><input type="hidden" name="name" value="{{ folder }}">
+          <label for="rn" class="small">New name</label><input id="rn" name="new" value="{{ folder.split('/')[-1].split('.')[-1] }}" required maxlength="60"><button type="submit" class="ghost small">Rename</button></form>
+        <form method="post" action="/mail/folders" onsubmit="return confirm('Delete the folder {{ folder|e }}? Only empty folders can be deleted.')"><input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{ folder }}"><button type="submit" class="ghost small">Delete folder</button></form>
+      </div>
+      <p class="muted small" style="margin:6px 0 0">Only empty folders can be deleted, so no mail is ever lost. Move mail out first from each thread.</p>
+    </details>
+    {% endif %}
+    {% if board_drafts %}
+    <h3 class="small muted" style="margin:6px 0">Drafts written in the board</h3>
+    <ul class="threads" style="margin-bottom:12px">
+      {% for d in board_drafts %}
+      <li><a href="/mail/compose?draft={{ d.id }}">
+        <span class="t-from"><span class="chip">Draft</span> To: {{ d.to }}</span>
+        <span class="t-subj"><b>{{ d.subject }}</b></span>
+        <span class="t-meta">{% if d.project %}<span class="chip">{{ d.project }}</span>{% endif %}<span class="muted num">{{ local(d.date) }}</span></span></a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% set here_q = "folder=" ~ (folder|urlencode) ~ "&view=" ~ view ~ "&q=" ~ (q|urlencode) %}
+    {% if items or (folder and not view and not q) %}
+    <form id="mailbulk" method="post" action="/mail/bulk" class="mail-bulk">
+      <input type="hidden" name="back" value="{{ list_url }}">
+      <label class="pick-all" title="Select all on this page"><input type="checkbox" id="pick-all-mail" aria-label="Select all conversations on this page"></label>
+      <div class="bar-idle">
+        <div class="list-filter" role="group" aria-label="Show">
+          <a href="/mail?{{ here_q }}" class="{{ 'on' if show != 'unread' }}" aria-current="{{ 'true' if show != 'unread' else 'false' }}">All</a>
+          <a href="/mail?{{ here_q }}&show=unread" class="{{ 'on' if show == 'unread' }}" aria-current="{{ 'true' if show == 'unread' else 'false' }}">Unread{% if unread_here and not view and not q %} <span class="n">{{ unread_here }}</span>{% endif %}</a>
+        </div>
+        {% if folder and not view and not q %}
+        <button type="submit" class="tb quiet mark-all" formaction="/mail/folder-read" name="read_folder" value="{{ folder }}"
+                {{ "disabled" if not unread_here }} title="Mark everything in this folder as read">{{ ic("check") }}<span>Mark all read</span></button>
+        {% endif %}
+        {% if total %}{% set pq = "/mail?folder=" ~ (folder|urlencode) ~ "&view=" ~ view ~ "&q=" ~ (q|urlencode) ~ "&show=" ~ show %}
+        <span class="pager">
+          <span class="muted small num">{{ (page - 1) * 50 + 1 }}–{{ [page * 50, total]|min }} of {{ total }}</span>
+          {% if page > 1 %}<a class="tb icon" href="{{ pq }}&page={{ page - 1 }}" title="Newer" aria-label="Newer">{{ ic("left") }}</a>{% else %}<span class="tb icon" aria-hidden="true">{{ ic("left") }}</span>{% endif %}
+          {% if page < pages %}<a class="tb icon" href="{{ pq }}&page={{ page + 1 }}" title="Older" aria-label="Older">{{ ic("right") }}</a>{% else %}<span class="tb icon" aria-hidden="true">{{ ic("right") }}</span>{% endif %}
+        </span>
+        {% endif %}
+      </div>
+      <div class="bar-picked" role="toolbar" aria-label="Actions for the selected conversations">
+        <span class="bulk-count" id="bulk-n" aria-live="polite"></span>
+        <div class="tb-group">
+          <button type="submit" name="action" value="read" class="tb" title="Mark read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 12 4l9 5.5V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="m3.5 10 8.5 5.5 8.5-5.5"/></svg><span>Mark read</span></button><button type="submit" name="action" value="unread" class="tb" title="Mark unread"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/><circle cx="19" cy="5" r="2.6" class="fill"/></svg><span>Mark unread</span></button>
+        </div>
+        <div class="tb-group">
+          <button type="submit" name="action" value="star" class="tb" title="Star"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg><span>Star</span></button><button type="submit" name="action" value="unstar" class="tb" title="Unstar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/><path d="M4 4l16 16"/></svg><span>Unstar</span></button>
+        </div>
+        <div class="tb-group">
+          <button type="submit" name="action" value="archive" class="tb" title="Archive"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg><span>Archive</span></button>
+          {% if role != "trash" %}<button type="submit" name="action" value="trash" class="tb" title="Trash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6M14 11v6"/></svg><span>Trash</span></button>{% endif %}
+          <details class="move-menu">
+            <summary class="tb" title="Move to a folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Move</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+            <div class="menu" role="menu">
+              {% for n, label in move_to %}{% if n != folder %}<button type="submit" name="move_to" value="{{ n }}" role="menuitem">{{ label }}</button>{% endif %}{% endfor %}
+            </div>
+          </details>
+        </div>
+        <button type="button" class="tb quiet done" id="bulk-clear">Done</button>
+      </div>
+    </form>
+    {% endif %}
+    {% if items %}
+    <ul class="mlist" id="mlist">
+      {% for t in items %}
+      {% set href = '/mail/compose?edit=' ~ t.id if t.draft else '/mail/t/' ~ t.id ~ '?back=' ~ (list_url|urlencode) %}
+      <li class="{{ 'unread' if t.unread }}{{ ' open' if open_key and t.key == open_key }}{{ ' starred' if t.flagged }}">
+        <label class="m-who" title="Select">
+          <input type="checkbox" class="pick" name="t" value="{{ t.id }}" form="mailbulk" aria-label="Select: {{ t.subject }}">
+          <span class="av" style="--h: {{ name_hue(t.from) }}" aria-hidden="true">{{ initials(t.from.replace('To: ', '')) }}</span>
+        </label>
+        <a class="m" href="{{ href }}"{% if open_key and t.key == open_key %} aria-current="true"{% endif %}>
+          <span class="m-top"><span class="m-from">{{ t.from }}</span>{% if t.count > 1 %}<span class="m-n">{{ t.count }}</span>{% endif %}<span class="m-date num" title="{{ local(t.date) }}">{{ mail_when(t.date) }}</span></span>
+          <span class="m-subj">{% if t.flagged %}<span class="m-star" aria-label="Starred">★</span>{% endif %}{{ t.subject }}</span>
+          <span class="m-prev">{{ t.snippet }}</span>
+          {% if t.project or t.attach %}<span class="m-tags">{% if t.attach %}<span class="m-clip" aria-label="Has attachments">{{ ic("clip") }}</span>{% endif %}{% if t.project %}<span class="chip">{{ t.project }}</span>{% endif %}</span>{% endif %}
+        </a>
+        <span class="m-acts">
+          <button type="submit" form="mailbulk" name="toggle" value="{{ t.id }}" class="tb icon" title="{{ 'Mark as read' if t.unread else 'Mark as unread' }}" aria-label="{{ 'Mark as read' if t.unread else 'Mark as unread' }}: {{ t.subject }}">{{ ic("read" if t.unread else "unread") }}</button>
+          <button type="submit" form="mailbulk" name="quick" value="{{ 'unstar' if t.flagged else 'star' }}:{{ t.id }}" class="tb icon{{ ' on' if t.flagged }}" title="{{ 'Unstar' if t.flagged else 'Star' }}" aria-label="{{ 'Unstar' if t.flagged else 'Star' }}: {{ t.subject }}">{{ ic("star") }}</button>
+          <button type="submit" form="mailbulk" name="quick" value="archive:{{ t.id }}" class="tb icon" title="Archive" aria-label="Archive: {{ t.subject }}">{{ ic("archive") }}</button>
+          {% if role != "trash" %}<button type="submit" form="mailbulk" name="quick" value="trash:{{ t.id }}" class="tb icon" title="Move to Trash" aria-label="Move to Trash: {{ t.subject }}">{{ ic("trash") }}</button>{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% elif not board_drafts %}
+    <p class="muted list-empty">{% if show == "unread" %}No unread mail here. <a href="/mail?{{ here_q }}">Show all</a>{% elif q %}No mail matches “{{ q }}”.{% elif view == 'bids' %}No threads linked to projects yet. Threads link themselves when the subject names a project or the sender is a GC contact; you can also link one from the thread.{% else %}Nothing here.{% if not acct.last_sync %} The first check is running; refresh in a minute.{% endif %}{% endif %}</p>
+    {% endif %}
+  </section>
+  <div class="split" role="separator" aria-orientation="vertical" aria-label="Resize the message list" tabindex="0" title="Drag to resize; double-click to reset"></div>
+  <section class="mail-read" aria-label="Reading pane">
+    {% block reading %}
+    <div class="read-empty">
+      <span class="read-empty-art">{{ ic("mail") }}</span>
+      <p><b>Select an email to read</b></p>
+      <p class="muted small">{% if unread_here %}{{ unread_here }} unread here. {% endif %}Pick a conversation from the list; it opens here, with the list still beside it.</p>
+    </div>
+    {% endblock %}
+  </section>
+</div>
+</div>
+<a class="compose-fab" href="/mail/compose" aria-label="New email">{{ ic("compose") }}<span>New email</span></a>
+<script>
+// Picking conversations: the bar switches to actions once something is picked; Shift-click picks a range.
+(function () {
+  var form = document.getElementById("mailbulk"); if (!form) return;
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("input.pick[form=mailbulk]"));
+  var all = document.getElementById("pick-all-mail"), n = document.getElementById("bulk-n"), last = null;
+  var menu = form.querySelector(".move-menu");
+  function update() {
+    var c = boxes.filter(function (b) { return b.checked; }).length;
+    n.innerHTML = c ? "<b>" + c + "</b><span> selected</span>" : "";
+    all.checked = c > 0 && c === boxes.length; all.indeterminate = c > 0 && c < boxes.length;
+    boxes.forEach(function (b) { b.closest("li").classList.toggle("picked", b.checked); });
+    form.classList.toggle("has-pick", c > 0);
+    var ml = document.getElementById("mlist"); if (ml) ml.classList.toggle("picking", c > 0);
+    if (!c && menu) menu.open = false;
+  }
+  all.addEventListener("change", function () { boxes.forEach(function (b) { b.checked = all.checked; }); update(); });
+  boxes.forEach(function (b, i) {
+    b.addEventListener("click", function (e) {
+      if (e.shiftKey && last !== null) {
+        var a = Math.min(last, i), z = Math.max(last, i);
+        for (var k = a; k <= z; k++) boxes[k].checked = b.checked;
+      }
+      last = i; update();
+    });
+  });
+  document.getElementById("bulk-clear").addEventListener("click", function () { boxes.forEach(function (b) { b.checked = false; }); update(); all.focus(); });
+  if (menu) {
+    document.addEventListener("click", function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    menu.addEventListener("keydown", function (e) { if (e.key === "Escape") { menu.open = false; menu.querySelector("summary").focus(); } });
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && form.classList.contains("has-pick") && !(menu && menu.open)) document.getElementById("bulk-clear").click();
+  });
+  update();
+})();
+</script>
+<script>
+// Drag the line between the list and the reading pane to give either more room (remembered on this device)
+(function () {
+  var app = document.querySelector(".mailapp"), h = app && app.querySelector(".split"); if (!h) return;
+  var layout = app.querySelector(".mail-layout"), MIN = 300, MAX = 720, drag = null;
+  function cur() { return app.querySelector(".mail-list").getBoundingClientRect().width; }
+  function set(w, save) {
+    w = Math.max(MIN, Math.min(MAX, Math.round(w)));
+    app.style.setProperty("--list-w", w + "px");
+    h.setAttribute("aria-valuenow", w);
+    if (save) try { localStorage.setItem("mailListW", w); } catch (e) {}
+  }
+  h.addEventListener("pointerdown", function (e) { drag = { x: e.clientX, w: cur() }; h.setPointerCapture(e.pointerId); app.classList.add("resizing"); e.preventDefault(); });
+  h.addEventListener("pointermove", function (e) { if (drag) set(drag.w + e.clientX - drag.x, false); });
+  function end() { if (!drag) return; drag = null; app.classList.remove("resizing"); set(cur(), true); }
+  h.addEventListener("pointerup", end); h.addEventListener("pointercancel", end);
+  h.addEventListener("dblclick", function () { app.style.removeProperty("--list-w"); try { localStorage.removeItem("mailListW"); } catch (e) {} });
+  h.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); set(cur() + (e.key === "ArrowRight" ? 24 : -24), true); }
+  });
+})();
+</script>
+<script>
+// The list keeps its scroll position between emails (each email is its own page)
+(function () {
+  var pane = document.querySelector(".mail-list"); if (!pane) return;
+  var k = "mail-scroll:" + {{ (list_url or "")|tojson }};
+  try { var y = sessionStorage.getItem(k); if (y) pane.scrollTop = +y; } catch (e) {}
+  var open = pane.querySelector("li.open");
+  if (open) { var r = open.getBoundingClientRect(), pr = pane.getBoundingClientRect(); if (r.top < pr.top || r.bottom > pr.bottom) open.scrollIntoView({ block: "center" }); }
+  addEventListener("pagehide", function () { try { sessionStorage.setItem(k, pane.scrollTop); } catch (e) {} });
+})();
+</script>
+<script>
+// Watch the mail check: when it finishes, reload this view with the result. Also pick up mail the
+// background check brings in (every few minutes) without a manual refresh.
+(function () {
+  var running = {{ "true" if (status.state == "running" or msg == "Checking for new mail…") else "false" }};
+  var seen = {{ (acct.last_sync.isoformat() if acct.last_sync else "")|tojson }};
+  var note = document.getElementById("mail-msg"), checking = document.getElementById("checking");
+  var tries = 0;
+  function reload(text) {
+    var u = new URL(location.href);
+    u.searchParams.delete("msg");
+    if (text) u.searchParams.set("msg", text);
+    location.replace(u.toString());
+  }
+  function busy() {   // don't pull the page out from under someone typing or with a menu open
+    var a = document.activeElement;
+    return (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value) || document.querySelector("details[open] input:focus");
+  }
+  function poll() {
+    fetch("/mail/status", { credentials: "same-origin", cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .then(function (s) {
+        if (s.state === "running") {
+          running = true; checking.textContent = " · checking now…";
+          if (++tries > 90) { note.hidden = false; note.textContent = "Still checking; this one is taking a while."; }
+          return setTimeout(poll, 2000);
+        }
+        if (running) return reload(s.message || "Mail checked.");          // the check you started is done
+        if (s.last_sync && s.last_sync !== seen && s.new && !busy()) return reload("");   // new mail came in
+        if (s.last_sync) seen = s.last_sync;
+        setTimeout(poll, 30000);
+      })
+      .catch(function () { setTimeout(poll, running ? 4000 : 60000); });
+  }
+  setTimeout(poll, running ? 1500 : 30000);
+})();
+</script>
+{% endblock %}

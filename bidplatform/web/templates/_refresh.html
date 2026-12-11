@@ -1,0 +1,41 @@
+{# "Refresh bids" button + live status. Include where the board's data is shown. #}
+{% if refresh_on %}
+<div class="refresh" id="refresh" data-state="{{ refresh.state }}">
+  <button type="button" class="ghost" id="refresh-btn" {{ "disabled" if refresh.state == "running" }}>
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>
+    <span>{{ "Refreshing…" if refresh.state == "running" else "Refresh bids" }}</span>
+  </button>
+  <span class="refresh-msg muted small" id="refresh-msg" role="status">
+    {%- if refresh.state == "running" %}Pulling the latest from BuildingConnected…
+    {%- elif refresh.needs_sign_in %}<span class="soon">BuildingConnected needs signing in again{% if user.is_admin %} (Settings › Imports){% else %}; ask an admin{% endif %}.</span>
+    {%- elif refresh.state == "error" %}<span class="soon">Last refresh failed: {{ refresh.message }}</span>
+    {%- endif -%}
+  </span>
+</div>
+<script>
+(function () {
+  var box = document.getElementById("refresh"), btn = document.getElementById("refresh-btn"),
+      msg = document.getElementById("refresh-msg"), label = btn.querySelector("span");
+  function busy(on) { btn.disabled = on; label.textContent = on ? "Refreshing…" : "Refresh bids"; }
+  function poll() {
+    fetch("/refresh/status", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.json(); })
+      .then(function (s) {
+        if (s.state === "running") { msg.textContent = s.message || "Pulling the latest from BuildingConnected…"; setTimeout(poll, 2500); return; }
+        busy(false);
+        if (s.state === "ok") { msg.textContent = "Updated: " + s.message + " Reloading…"; setTimeout(function () { location.reload(); }, 900); }
+        else { msg.innerHTML = ""; var w = document.createElement("span"); w.className = "soon"; w.textContent = s.message || "The refresh failed."; msg.appendChild(w); }
+      }).catch(function () { setTimeout(poll, 4000); });
+  }
+  btn.addEventListener("click", function () {
+    busy(true); msg.textContent = "Pulling the latest from BuildingConnected…";
+    fetch("/refresh", { method: "POST", credentials: "same-origin", headers: { "accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (s) {
+        if (s.started || s.state === "running") { setTimeout(poll, 2000); return; }
+        busy(false); msg.textContent = s.message;
+      }).catch(function () { busy(false); msg.textContent = "Couldn't reach the board. Check your connection and try again."; });
+  });
+  if (box.dataset.state === "running") setTimeout(poll, 2000);
+})();
+</script>
+{% endif %}

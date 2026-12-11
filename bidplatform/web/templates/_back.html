@@ -1,0 +1,4 @@
+{#- Back link above a page title: chevron + parent page name, styled as a quiet nav control. -#}
+{% macro back(href, label) -%}
+<nav class="backnav" aria-label="Breadcrumb"><a class="backlink" href="{{ href }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg><span>{{ label }}</span></a></nav>
+{%- endmacro %}

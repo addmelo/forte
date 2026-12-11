@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }}{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/gcs", 'General contractors') }}
+<h1>{{ c.name }}</h1>
+<p class="sub">{{ st.projects|length }} project{{ "s" if st.projects|length != 1 }} invited{% if st.last_invite %} · last invite {{ local(st.last_invite) }}{% endif %}</p>
+{% if msg %}<p class="notice error">{{ msg }}</p>{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><small>Invited</small><b>{{ st.projects|length }}</b><span>projects on the board</span></div>
+  <div class="kpi"><small>Open now</small><b>{{ st.open_now }}</b><span>still biddable</span></div>
+  <div class="kpi"><small>Bid</small><b>{{ st.bids + (c.past_bids or 0) }}</b><span>{{ st.bids }} on the board{% if c.past_bids %} + {{ c.past_bids }} before{% endif %}</span></div>
+  <div class="kpi accent"><small>Win rate</small><b>{% if st.win_rate is not none %}{{ (st.win_rate * 100)|round|int }}%{% else %}—{% endif %}</b>
+    <span>{% if st.decided %}{{ st.wins_total }} won of {{ st.decided }} decided{% else %}no results yet{% endif %}</span></div>
+</div>
+{% if st.won_unassigned %}<p class="notice">{{ st.won_unassigned }} won project{{ "s" if st.won_unassigned != 1 }} had several GCs and nobody picked which one awarded it, so {{ "they don't" if st.won_unassigned != 1 else "it doesn't" }} count yet. Pick the GC on the project page.</p>{% endif %}
+
+<h2>Projects</h2>
+<div class="table-wrap"><table class="js-sort" data-sort-default="invited" data-sort-dir="desc">
+  <thead><tr><th data-sort="name">Project</th><th data-sort="invited" data-type="num">Invited</th><th data-sort="pk" data-type="num">Their packages</th>
+    <th data-sort="due" data-type="num">Due</th><th data-sort="stage" data-type="num">Stage</th><th data-sort="est">Estimator</th></tr></thead>
+  <tbody>
+  {% for r in projects %}
+    <tr data-name="{{ r.p.name|lower }}" data-invited="{{ r.first.timestamp()|int if r.first else '' }}" data-pk="{{ r.trades|length }}"
+        data-due="{{ r.due.timestamp()|int if r.due else '' }}" data-stage="{{ stage_order.get(r.p.decision, 99) }}" data-est="{{ (r.assignee or '')|lower }}">
+      <td class="col-name"><a href="/projects/{{ r.p.id }}"><b>{{ r.p.name }}</b></a>{% if r.p.city %}<br><span class="muted">{{ r.p.city }}</span>{% endif %}</td>
+      <td class="num" data-label="Invited">{{ date_short(r.first) }}</td>
+      <td data-label="Packages" class="col-pk">{% for t in r.trades[:4] %}<span class="pill">{{ t }}</span>{% endfor %}{% if r.trades|length > 4 %}<span class="pill more" title="{{ r.trades[4:]|join(', ') }}">+{{ r.trades|length - 4 }} more</span>{% endif %}</td>
+      <td class="num" data-label="Due">{{ local(r.due) if r.due else "—" }}</td>
+      <td data-label="Stage"><span class="stage s-{{ r.p.decision }}">{{ STAGE_LABELS[r.p.decision] }}</span>{% if r.result %}<br><span class="muted small">{{ r.result }}</span>{% endif %}</td>
+      <td data-label="Estimator">{% if r.assignee %}<span class="person"><span class="avatar" style="--h: {{ hue(r.p.assignee_id) }}">{{ initials(r.assignee) }}</span>{{ r.assignee }}</span>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="empty">No projects from this GC yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<div class="two-col">
+  <section id="contacts">
+    <h2>Contacts ({{ contacts|length }})</h2>
+    {% if contacts %}
+    <ul class="people">
+      {% for x in contacts %}
+      <li>
+        <a class="person-name" href="/contacts/{{ x.id }}"><span class="avatar" style="--h: {{ hue(x.id + 7) }}">{{ initials(x.name) }}</span><span><b>{{ x.name }}</b>{% if x.role %}<small>{{ x.role }}</small>{% endif %}</span></a>
+        <span class="person-meta">
+          {% if x.email %}<a href="mailto:{{ x.email }}">{{ x.email }}</a>{% endif %}
+          {% if x.phone %}<a href="tel:{{ x.phone }}">{{ x.phone }}</a>{% endif %}
+          {% if counts[x.id] %}<span class="muted">{{ counts[x.id] }} invite{{ "s" if counts[x.id] != 1 }}</span>{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No contacts yet. Add the estimators and project managers you deal with here.</p>{% endif %}
+    <details class="card add-form" {{ "open" if not contacts }}>
+      <summary>Add a contact</summary>
+      <form class="stack" method="post" action="/gcs/{{ c.id }}/contacts">
+        <label for="cn">Name</label><input type="text" id="cn" name="name" required maxlength="200">
+        <label for="cr">Role</label><input type="text" id="cr" name="role" maxlength="120" placeholder="Estimator, Project manager…">
+        <label for="ce">Email</label><input type="text" id="ce" name="email" maxlength="200" inputmode="email">
+        <label for="cp">Phone</label><input type="text" id="cp" name="phone" maxlength="60" inputmode="tel">
+        <button type="submit">Add contact</button>
+      </form>
+    </details>
+  </section>
+
+  {% if emails %}
+  <section id="emails">
+    <h2>Recent emails ({{ emails|length }})</h2>
+    <ol class="history">
+      {% for e in emails %}<li><span class="muted num">{{ local(e.at) }}</span> <b>{{ e.from }}</b> {{ e.subject }}{% if e.project %} · <a href="/projects/{{ e.project.id }}">{{ e.project.name }}</a>{% endif %}</li>{% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  <section id="history">
+    <h2>Past history</h2>
+    {% if user.sees_all %}
+    <form class="card stack" method="post" action="/gcs/{{ c.id }}/history">
+      <p class="muted small" style="margin:0">Results from before the board, added to its own counts. Leave at 0 to count from now.</p>
+      <div class="inline">
+        <label for="pw">Won</label><input type="text" id="pw" name="past_wins" value="{{ c.past_wins or 0 }}" inputmode="numeric" size="4">
+        <label for="pb">of bids decided</label><input type="text" id="pb" name="past_bids" value="{{ c.past_bids or 0 }}" inputmode="numeric" size="4">
+      </div>
+      <label for="pn">Where it's from</label>
+      <input type="text" id="pn" name="past_note" value="{{ c.past_note }}" maxlength="500" placeholder="e.g. 2021–2025, from the old tracking sheet">
+      <button type="submit" class="ghost">Save history</button>
+    </form>
+    {% else %}
+    <p class="card muted" style="margin:0">{% if c.past_bids %}{{ c.past_wins }} won of {{ c.past_bids }} bids decided before the board{% if c.past_note %} ({{ c.past_note }}){% endif %}.{% else %}None entered.{% endif %} Lead estimators and admins can edit this.</p>
+    {% endif %}
+  </section>
+</div>
+
+<h2 id="notes">Notes</h2>
+<form class="card stack" method="post" action="/gcs/{{ c.id }}/notes">
+  <label for="nt">Add a note about {{ c.name }}</label>
+  <textarea id="nt" name="text" required maxlength="5000" placeholder="Payment terms, how they like bids, who to call…"></textarea>
+  <div><button type="submit">Add note</button></div>
+</form>
+{% if notes %}
+<ol class="history notes-log">
+  {% for n in notes %}<li><span class="muted num">{{ local(n.at) }}</span> <b>{{ n.who }}</b><div class="note-text">{{ n.text }}</div></li>{% endfor %}
+</ol>
+{% else %}<p class="muted">No notes yet. Each note keeps who wrote it and when, so the history builds up over time.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Delete old plans{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/storage", 'Storage') }}
+<h1>Delete plans for {{ summary.projects }} project{{ "s" if summary.projects != 1 }}?</h1>
+<p class="sub">This deletes {{ summary.files }} plan file{{ "s" if summary.files != 1 }} (drawings, specs, addenda) from the PC and frees about <b>{{ size(summary.bytes) }}</b>. It can't be undone from the board, but plans that came from BuildingConnected can be downloaded again from each project's page.</p>
+{% if summary.protected %}<p class="notice error" role="alert"><b>Check before deleting:</b> {{ summary.protected|join(", ") }} {{ "is" if summary.protected|length == 1 else "are" }} won or still being worked on. Their plans may still be needed.</p>{% endif %}
+<div class="card stack">
+  <b>Kept for every project</b>
+  <span class="muted">The project, stage, estimator, notes and history; GC and contact details; files in the Bid folder; and the list of deleted files with their names and sizes. All of this stays in the database and its daily backups.</span>
+</div>
+<h2>Projects</h2>
+<ul class="plain-list">{% for n in names %}<li>{{ n }}</li>{% endfor %}</ul>
+<form method="post" action="/storage/delete" class="inline" style="margin-top:20px">
+  {% for i in ids %}<input type="hidden" name="project" value="{{ i }}">{% endfor %}
+  <input type="hidden" name="confirm" value="delete">
+  <button type="submit" class="danger">Delete {{ summary.files }} plan file{{ "s" if summary.files != 1 }}</button>
+  <a href="/storage">Cancel</a>
+</form>
+{% endblock %}

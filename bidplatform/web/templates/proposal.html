@@ -1,0 +1,413 @@
+{% extends "base.html" %}
+{% block title %}Proposal · {{ project.name }}{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back('/projects/' ~ project.id ~ '', project.name) }}
+<div class="page-head">
+  <div>
+    <h1>Proposal{% if prop %} {{ prop.number }}{% if prop.revision %} <span class="muted">R{{ prop.revision }}</span>{% endif %}{% endif %}</h1>
+    <p class="sub">{% if prop.issued_at %}Last printed {{ local(prop.issued_at) }}{% if changed %} · <span class="soon">changed since then; the next print is R{{ prop.revision + 1 }}</span>{% endif %}
+      {% else %}Draft, not printed yet.{% endif %}</p>
+  </div>
+</div>
+{% if msg %}<p class="notice" role="status">{{ "Saved." if msg == "saved" else msg }}</p>{% endif %}
+
+
+<form id="prop" method="post" action="/projects/{{ project.id }}/proposal">
+<section class="card stack">
+  <div class="form-grid">
+    <div class="field"><label for="gc_id">Prepared for</label>
+      <select id="gc_id" name="gc_id"><option value="">No GC</option>
+        {% for id, name in project_gcs %}<option value="{{ id }}" {{ "selected" if id == prop.gc_id }}>{{ name }}</option>{% endfor %}</select>
+      <span class="hint">You can print a copy for each GC below.</span></div>
+    <div class="field"><label for="addenda">Addenda acknowledged</label>
+      <input id="addenda" name="addenda" value="{{ prop.addenda }}" placeholder="e.g. 1 and 2 (leave blank if none)"></div>
+  </div>
+  <details class="more"{{ " open" if prop.plans_date or prop.valid_days or prop.intro or prop.show_unit_prices or prop.show_acceptance or not prop.show_quantities }}>
+    <summary>More options</summary>
+    <div class="form-grid" style="margin-top:10px">
+      <div class="field"><label for="plans_date">Plans this price is based on</label>
+        <input id="plans_date" name="plans_date" value="{{ prop.plans_date }}" placeholder="e.g. Bid set dated 9/30/2026">
+        <span class="hint">The drawing set and spec book you priced, with their dates. Printed so it's clear what your price covers if the plans change later.</span></div>
+      <div class="field"><label for="valid_days">Price valid (days)</label>
+        <input id="valid_days" name="valid_days" inputmode="numeric" value="{{ prop.valid_days or '' }}" placeholder="{{ valid_default }} (default)"></div>
+      <div class="field wide"><label for="intro">Opening line</label>
+        <input id="intro" name="intro" value="{{ prop.intro }}" placeholder="e.g. Forte Builders is pleased to provide pricing for the exterior envelope scope below."></div>
+      <div class="field wide inline">
+        <label class="check"><input type="checkbox" name="show_quantities" value="1" {{ "checked" if prop.show_quantities }}> Show quantities on the proposal</label>
+        <label class="check"><input type="checkbox" name="show_unit_prices" value="1" {{ "checked" if prop.show_unit_prices }}> Show unit prices</label>
+        <label class="check" title="Off by default: the signature goes on the contract, not the proposal"><input type="checkbox" name="show_acceptance" value="1" {{ "checked" if prop.show_acceptance }}> Add an acceptance / signature section</label>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section class="card stack">
+  <h3 class="form-section">1 · Scope: quantities, material and labor</h3>
+  <div class="table-wrap"><table class="lines" id="lines">
+    <colgroup><col class="c-sec"><col class="c-desc"><col class="c-qty"><col class="c-unit"><col class="c-w"><col class="c-billed">
+      <col class="c-mat"><col class="c-money"><col class="c-cost"><col class="c-over"><col class="c-amt"><col class="c-del"></colgroup>
+    <thead><tr>
+      <th>Trade</th><th>Description</th><th class="num">Qty (net)</th><th>Unit</th><th class="num">Waste %</th><th class="num">Billed qty</th>
+      <th class="num int">Material $/u</th><th class="num int">Labor $/u</th><th class="num int">Cost</th>
+      <th class="num" title="Optional: type a price here to replace the calculated price for this line">Overwrite</th><th class="num">Final price</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for c in (est.lines if est else []) %}{% set l = c.line %}
+      <tr>
+        <td data-label="Trade"><input name="section" value="{{ l.section }}" list="sections" aria-label="Trade"></td>
+        <td data-label="Description"><textarea name="description" rows="1" aria-label="Description">{{ l.description }}</textarea>{% if can_price_list %}<button type="button" class="link small to-list" hidden>Save to price list</button>{% endif %}</td>
+        <td data-label="Qty (net)"><input name="quantity" class="n" value="{{ '%g'|format(l.quantity) if l.quantity is not none else '' }}" inputmode="decimal" aria-label="Net quantity"></td>
+        <td data-label="Unit"><select name="unit" aria-label="Unit">{% for un in units %}<option {{ "selected" if un == l.unit }}>{{ un }}</option>{% endfor %}</select></td>
+        <td data-label="Waste %"><input name="waste_pct" class="n" value="{{ '%g'|format(l.waste_pct) }}" inputmode="decimal" aria-label="Waste percent"></td>
+        <td class="num calc billed" data-label="Billed qty"></td>
+        <td class="int" data-label="Material $/u"><input name="material" class="n" value="{{ '%g'|format(l.material) if l.material is not none else '' }}" inputmode="decimal" aria-label="Material per unit"></td>
+        <td class="int" data-label="Labor $/u"><input name="labor" class="n" value="{{ '%g'|format(l.labor) if l.labor is not none else '' }}" inputmode="decimal" aria-label="Labor per unit"></td>
+        <td class="num calc int cost" data-label="Cost"></td>
+        <td data-label="Overwrite"><input name="lump_sum" class="n" value="{{ '%g'|format(l.lump_sum) if l.lump_sum is not none else '' }}" inputmode="decimal" aria-label="Overwrite price (optional)"></td>
+        <td class="num calc amount" data-label="Final price"></td>
+        <td class="rowdel"><button type="button" class="link muted del" aria-label="Remove line">✕</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <datalist id="sections">{% for t in ["Masonry", "Stone veneer", "Cast stone", "EIFS", "Stucco", "Siding", "Metal panels", "Air and water barrier", "Waterproofing", "Sheet metal", "Fascia and soffit"] %}<option value="{{ t }}">{% endfor %}</datalist>
+  <div class="add-bar">
+    {% if price_items %}
+    <label for="quick-item"><b>Add from the price list</b></label>
+    <div class="combo">
+      <svg class="combo-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="quick-item" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="quick-list" aria-autocomplete="list" placeholder="Search the price list, e.g. EIFS">
+      <ul class="combo-list" id="quick-list" role="listbox" hidden></ul>
+    </div>
+    <button type="button" id="quick-add">Add</button>
+    <span class="muted">or</span> <button type="button" class="link" id="add-line">add a custom line</button>
+    {% else %}
+    <button type="button" id="add-line">+ Add a line</button>
+    <span class="muted small">Tip: lines you save to the <a href="/price-list" target="_blank">price list</a> can be added to any bid in one click.</span>
+    {% endif %}
+  </div>
+  <p class="muted small" style="margin:0" id="empty-hint">{% if not est.lines %}No lines yet. Add items from the price list or a custom line.{% endif %}</p>
+  <span class="muted small">Billed quantity = net + waste, rounded up (charged to the GC). Cost = billed qty × (material + tax + labor). A price typed in Overwrite replaces the calculated price for that line.</span>
+</section>
+
+<section class="card stack">
+  <h3 class="form-section">2 · Equipment and job costs</h3>
+  <div class="table-wrap"><table class="lines extras" id="extras">
+    <colgroup><col class="c-kind"><col class="c-desc"><col class="c-qty"><col class="c-xunit"><col class="c-money"><col class="c-cost"><col class="c-del"></colgroup>
+    <thead><tr><th>Type</th><th>Description</th><th class="num">Qty</th><th>Per</th><th class="num int">Cost $ each</th><th class="num int">Cost</th><th></th></tr></thead>
+    <tbody>
+    {% for x in (est.extras if est else []) %}{% set e = x.extra %}
+      <tr>
+        <td data-label="Type"><select name="x_kind" aria-label="Type"><option value="equipment" {{ "selected" if e.kind == "equipment" }}>Equipment</option><option value="job" {{ "selected" if e.kind == "job" }}>Job cost</option></select></td>
+        <td data-label="Description"><input name="x_description" value="{{ e.description }}" list="extra-names" aria-label="Description"></td>
+        <td data-label="Qty"><input name="x_quantity" class="n" value="{{ '%g'|format(e.quantity) if e.quantity is not none else '' }}" inputmode="decimal" aria-label="Quantity"></td>
+        <td data-label="Per"><select name="x_unit" aria-label="Per">{% for un in extra_units %}<option {{ "selected" if un == e.unit }}>{{ un }}</option>{% endfor %}</select></td>
+        <td class="int" data-label="Cost $ each"><input name="x_rate" class="n" value="{{ '%g'|format(e.rate) if e.rate is not none else '' }}" inputmode="decimal" aria-label="Cost each"></td>
+        <td class="num calc int xcost" data-label="Cost"></td>
+        <td class="rowdel"><button type="button" class="link muted del" aria-label="Remove">✕</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <datalist id="extra-names">{% for t in ["Scaffold rental", "Boom lift", "Scissor lift", "Mixer / pump", "Mobilization", "Supervision / foreman", "Travel and per diem", "Dumpster", "Permits and fees", "Mockup", "Winter protection", "Cleanup"] %}<option value="{{ t }}">{% endfor %}</datalist>
+  <div class="inline"><button type="button" class="ghost" id="add-extra">+ Add equipment or a job cost</button>
+    <span class="muted small">Marked up at the general markup %.</span></div>
+</section>
+
+<section class="card stack">
+  <h3 class="form-section">3 · Markup and add-ons</h3>
+  <div class="form-grid pct-grid">
+    <div class="field"><label for="tax_pct">Sales tax on material %</label><input id="tax_pct" name="tax_pct" class="n pctin" value="{{ '%g'|format(prop.tax_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="markup_pct" title="Overhead and profit">Markup % (O&amp;P)</label><input id="markup_pct" name="markup_pct" class="n pctin" value="{{ '%g'|format(prop.markup_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="material_markup_pct">Material markup %</label><input id="material_markup_pct" name="material_markup_pct" class="n pctin" value="{{ '%g'|format(prop.material_markup_pct) if prop.material_markup_pct is not none else '' }}" placeholder="same as markup" inputmode="decimal"></div>
+    <div class="field"><label for="labor_markup_pct">Labor markup %</label><input id="labor_markup_pct" name="labor_markup_pct" class="n pctin" value="{{ '%g'|format(prop.labor_markup_pct) if prop.labor_markup_pct is not none else '' }}" placeholder="same as markup" inputmode="decimal"></div>
+    <div class="field"><label for="contingency_pct">Contingency %</label><input id="contingency_pct" name="contingency_pct" class="n pctin" value="{{ '%g'|format(prop.contingency_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="insurance_pct">Insurance %</label><input id="insurance_pct" name="insurance_pct" class="n pctin" value="{{ '%g'|format(prop.insurance_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="bond_pct">Bond %</label><input id="bond_pct" name="bond_pct" class="n pctin" value="{{ '%g'|format(prop.bond_pct) }}" inputmode="decimal"></div>
+    <div class="field"><label for="round_to">Round the total up to</label>
+      <select id="round_to" name="round_to">{% for v, lab in [(0, "No rounding"), (10, "$10"), (50, "$50"), (100, "$100"), (500, "$500"), (1000, "$1,000")] %}<option value="{{ v }}" {{ "selected" if prop.round_to == v }}>{{ lab }}</option>{% endfor %}</select></div>
+  </div>
+  <label class="check"><input type="checkbox" name="spread_extras" id="spread_extras" value="1" {{ "checked" if prop.spread_extras }}> Spread equipment, job costs and add-ons into the line prices (otherwise they show as one "General conditions" line)</label>
+  <span class="muted small">Contingency, insurance and bond are % of the marked-up subtotal. Material and labor markups apply only when filled in; otherwise the markup % applies to both.</span>
+</section>
+
+<section class="card summary" id="summary" aria-live="polite">
+  <h3 class="form-section">Summary <span class="muted small">(internal)</span></h3>
+  <table class="sum">
+    <tr><td>Material</td><td class="num" id="s-material"></td></tr>
+    <tr><td>Sales tax</td><td class="num" id="s-tax"></td></tr>
+    <tr><td>Labor</td><td class="num" id="s-labor"></td></tr>
+    <tr><td>Equipment</td><td class="num" id="s-equipment"></td></tr>
+    <tr><td>Job costs</td><td class="num" id="s-job"></td></tr>
+    <tr class="sub"><td>Cost</td><td class="num" id="s-cost"></td></tr>
+    <tr><td>Markup</td><td class="num" id="s-markup"></td></tr>
+    <tr><td>Contingency</td><td class="num" id="s-contingency"></td></tr>
+    <tr><td>Insurance</td><td class="num" id="s-insurance"></td></tr>
+    <tr><td>Bond</td><td class="num" id="s-bond"></td></tr>
+    <tr><td>Rounding</td><td class="num" id="s-rounding"></td></tr>
+    <tr class="total"><td>Price to the GC</td><td class="num" id="s-total"></td></tr>
+    <tr><td>Over cost <span class="muted small">(markup, add-ons, rounding)</span></td><td class="num" id="s-margin"></td></tr>
+    <tr><td>Price per SF (SF lines)</td><td class="num" id="s-psf"></td></tr>
+  </table>
+  <p class="soon small" id="s-warn" hidden>Some lines have no material or labor cost yet, so cost and margin are incomplete.</p>
+</section>
+
+<section class="card stack">
+  <h3 class="form-section">Inclusions, exclusions and clarifications</h3>
+  <p class="muted small" style="margin:0">One item per line. The takeoff's scope summary fills these in; the starter lists are optional, so keep, edit or delete what you add.</p>
+  <div class="form-grid notes-grid">
+    <div class="field"><div class="lab-row"><label for="inclusions">Included</label></div><textarea id="inclusions" name="inclusions" rows="8">{{ prop.inclusions }}</textarea></div>
+    <div class="field"><div class="lab-row"><label for="exclusions">Not included</label>{% if starter_exclusions %}<button type="button" class="link muted small" data-starter="exclusions">+ starter list</button>{% endif %}</div><textarea id="exclusions" name="exclusions" rows="8">{{ prop.exclusions }}</textarea></div>
+    <div class="field"><div class="lab-row"><label for="clarifications">Clarifications</label>{% if starter_clarifications %}<button type="button" class="link muted small" data-starter="clarifications">+ starter list</button>{% endif %}</div><textarea id="clarifications" name="clarifications" rows="8">{{ prop.clarifications }}</textarea></div>
+    <div class="field"><div class="lab-row"><label for="alternates">Alternates (priced separately)</label></div><textarea id="alternates" name="alternates" rows="8" placeholder="e.g. Add: Stone veneer at trash enclosure, $4,850">{{ prop.alternates }}</textarea></div>
+  </div>
+</section>
+
+<section class="card stack prop-notes" id="notes">
+  <h3 class="form-section">Notes <span class="muted small">(internal, never printed)</span></h3>
+  <div class="form-grid notes-grid">
+    <div class="field"><div class="lab-row"><label for="followup_notes">Follow up with GCs</label></div>
+      <textarea id="followup_notes" name="followup_notes" rows="6" placeholder="e.g. Ask KDK if brick is in our package (RFI 6); confirm who does the trash enclosure">{{ prop.followup_notes or "" }}</textarea></div>
+    <div class="field"><div class="lab-row"><label for="review_notes">For the review</label></div>
+      <textarea id="review_notes" name="review_notes" rows="6" placeholder="e.g. Metal panel returns added (+234 SF); decide on the 8' CMU site wall">{{ prop.review_notes or "" }}</textarea></div>
+  </div>
+</section>
+<div class="save-bar"><button type="submit">Save proposal</button><span class="muted small" id="dirty" hidden>Unsaved changes</span>
+  <span class="live-sum" aria-live="polite">Cost <b id="b-cost">—</b> · Price to the GC <b id="b-total">—</b> · Over cost <b id="b-over">—</b></span></div>
+</form>
+
+<section class="card stack">
+  <h3 class="form-section">Print</h3>
+  <form class="inline" method="post" action="/projects/{{ project.id }}/proposal/pdf" id="print">
+    {% if project_gcs %}
+    <fieldset class="gc-picks"><legend class="muted small">Print for</legend>
+      {% for id, name in project_gcs %}<label class="check"><input type="checkbox" name="gc" value="{{ id }}" {{ "checked" if id == prop.gc_id or (not prop.gc_id and loop.first) }}> {{ name }}</label>{% endfor %}
+      {% if project_gcs|length > 1 %}<button type="button" class="link muted small" id="all-gcs">All GCs</button>{% endif %}
+    </fieldset>
+    {% endif %}
+    <a class="button ghost" id="preview" href="/projects/{{ project.id }}/proposal/preview?gc={{ prop.gc_id or '' }}" target="_blank" rel="noopener">Preview</a>
+    <button type="submit" id="dl-btn">Download PDF</button>
+    <button type="submit" class="ghost" name="internal" value="1" {{ "disabled" if not packet }} title="{{ 'Adds ' ~ packet if packet else 'No check packet yet: run the takeoff first' }}">Internal copy with check packet</button>
+  </form>
+  <span class="muted small">Tick several GCs to get one PDF each, downloaded together as a .zip. Preview shows the first ticked GC on an A4 page, exactly as it prints. Each PDF is also saved in the project's Bid folder. Printing after changes makes a new revision (R2, R3…). The GC's copy never includes your costs, margins or the check packet.</span>
+  <span class="muted small" id="save-first" hidden>Save your changes first; printing uses the saved proposal.</span>
+  {% if project_gcs %}
+  <div class="inline email-gcs"><span class="muted small">Email it:</span>
+    {% for id, name in project_gcs %}<a class="button ghost" href="/mail/compose?project={{ project.id }}&amp;gc={{ id }}">Email to {{ name }}</a>{% endfor %}
+  </div>
+  <span class="muted small">Opens an email from your own mailbox to that GC's contact, with the GC's PDF attached and logged in the project history. The stage doesn't change.</span>
+  {% endif %}
+</section>
+{% if takeoff %}
+<form method="post" action="/projects/{{ project.id }}/proposal/takeoff" class="inline" onsubmit="return confirm('Replace the lines with the quantities from {{ takeoff }}? Prices you entered for the same items are kept.')">
+  <button type="submit" class="ghost">Fill lines from the takeoff</button><span class="muted small">{{ takeoff }}</span>
+</form>
+{% endif %}
+
+<template id="row-tpl">
+  <tr>
+    <td data-label="Trade"><input name="section" list="sections" aria-label="Trade"></td>
+    <td data-label="Description"><textarea name="description" rows="1" aria-label="Description"></textarea>{% if can_price_list %}<button type="button" class="link small to-list" hidden>Save to price list</button>{% endif %}</td>
+    <td data-label="Qty (net)"><input name="quantity" class="n" inputmode="decimal" aria-label="Net quantity"></td>
+    <td data-label="Unit"><select name="unit" aria-label="Unit">{% for un in units %}<option>{{ un }}</option>{% endfor %}</select></td>
+    <td data-label="Waste %"><input name="waste_pct" class="n" value="{{ '%g'|format(waste_default) }}" inputmode="decimal" aria-label="Waste percent"></td>
+    <td class="num calc billed" data-label="Billed qty"></td>
+    <td class="int" data-label="Material $/u"><input name="material" class="n" inputmode="decimal" aria-label="Material per unit"></td>
+    <td class="int" data-label="Labor $/u"><input name="labor" class="n" inputmode="decimal" aria-label="Labor per unit"></td>
+    <td class="num calc int cost" data-label="Cost"></td>
+    <td data-label="Overwrite"><input name="lump_sum" class="n" inputmode="decimal" aria-label="Overwrite price (optional)"></td>
+    <td class="num calc amount" data-label="Final price"></td>
+    <td class="rowdel"><button type="button" class="link muted del" aria-label="Remove line">✕</button></td>
+  </tr>
+</template>
+<template id="extra-tpl">
+  <tr>
+    <td data-label="Type"><select name="x_kind" aria-label="Type"><option value="equipment">Equipment</option><option value="job">Job cost</option></select></td>
+    <td data-label="Description"><input name="x_description" list="extra-names" aria-label="Description"></td>
+    <td data-label="Qty"><input name="x_quantity" class="n" inputmode="decimal" aria-label="Quantity"></td>
+    <td data-label="Per"><select name="x_unit" aria-label="Per">{% for un in extra_units %}<option>{{ un }}</option>{% endfor %}</select></td>
+    <td class="int" data-label="Cost $ each"><input name="x_rate" class="n" inputmode="decimal" aria-label="Cost each"></td>
+    <td class="num calc int xcost" data-label="Cost"></td>
+    <td class="rowdel"><button type="button" class="link muted del" aria-label="Remove">✕</button></td>
+  </tr>
+</template>
+<script>
+(function () {
+  var STARTER = { exclusions: {{ starter_exclusions|tojson }}, clarifications: {{ starter_clarifications|tojson }} };
+  var PRICE = {}; {{ price_items|tojson }}.forEach(function (i) { PRICE[i.name.toLowerCase()] = i; });
+  var body = document.querySelector("#lines tbody"), xbody = document.querySelector("#extras tbody"),
+      form = document.getElementById("prop");
+  function num(el) { if (!el) return null; var v = (el.value || "").replace(/[$,%\s]/g, ""); return v === "" ? null : parseFloat(v); }
+  function val(id) { return num(document.getElementById(id)); }
+  function money(v) { return v == null || isNaN(v) ? "—" : (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function set(id, v) { document.getElementById(id).textContent = money(v); }
+  // Same math as bidplatform/proposals.py estimate()
+  function calc() {
+    var tax = (val("tax_pct") || 0) / 100, gm = (val("markup_pct") || 0) / 100;
+    var lm = val("labor_markup_pct") == null ? gm : val("labor_markup_pct") / 100;
+    var mm = val("material_markup_pct") == null ? gm : val("material_markup_pct") / 100;
+    var rows = [], scopeSell = 0, mat = 0, tx = 0, lab = 0, costed = 0, uncostedSell = 0, sfBilled = 0, complete = true;
+    body.querySelectorAll("tr").forEach(function (tr) {
+      var q = num(tr.querySelector("[name=quantity]")), w = num(tr.querySelector("[name=waste_pct]")) || 0,
+          m = num(tr.querySelector("[name=material]")), l = num(tr.querySelector("[name=labor]")),
+          lump = num(tr.querySelector("[name=lump_sum]")), unit = tr.querySelector("[name=unit]").value;
+      var billed = q == null ? null : Math.ceil(q * (1 + w / 100) - 1e-9), b = billed || 0;
+      var cm = b * (m || 0), ct = cm * tax, cl = b * (l || 0), has = m != null || l != null;
+      var cost = has || lump == null ? cm + ct + cl : null;
+      var sell = lump != null ? lump : (cm + ct) * (1 + mm) + cl * (1 + lm);
+      if (lump != null && !has) { complete = false; uncostedSell += sell; } else costed += cost;
+      mat += cm; tx += ct; lab += cl; scopeSell += sell;
+      if (unit === "SF" && billed) sfBilled += billed;
+      tr.querySelector(".billed").textContent = billed == null ? "" : billed.toLocaleString();
+      tr.querySelector(".cost").textContent = cost == null ? "" : money(cost);
+      rows.push({ tr: tr, sell: sell });
+    });
+    var eq = 0, job = 0, xsell = 0;
+    xbody.querySelectorAll("tr").forEach(function (tr) {
+      var c = (num(tr.querySelector("[name=x_quantity]")) || 0) * (num(tr.querySelector("[name=x_rate]")) || 0);
+      tr.querySelector(".xcost").textContent = money(c);
+      if (tr.querySelector("[name=x_kind]").value === "equipment") eq += c; else job += c;
+      xsell += c * (1 + gm);
+    });
+    var subtotal = scopeSell + xsell;
+    var add = { contingency: subtotal * (val("contingency_pct") || 0) / 100, insurance: subtotal * (val("insurance_pct") || 0) / 100,
+                bond: subtotal * (val("bond_pct") || 0) / 100 };
+    var before = subtotal + add.contingency + add.insurance + add.bond, total = before,
+        rt = parseInt(document.getElementById("round_to").value, 10) || 0;
+    if (rt && before > 0) total = Math.ceil(Math.round(before * 100) / 100 / rt) * rt;
+    total = Math.round(total * 100) / 100;
+    var spread = document.getElementById("spread_extras").checked && scopeSell > 0;
+    rows.forEach(function (r) { r.tr.querySelector(".amount").textContent = money(spread ? r.sell * total / scopeSell : r.sell); });
+    var cost = costed + eq + job;
+    set("s-material", mat); set("s-tax", tx); set("s-labor", lab); set("s-equipment", eq); set("s-job", job); set("s-cost", cost);
+    set("s-markup", subtotal - cost - uncostedSell); set("s-contingency", add.contingency); set("s-insurance", add.insurance);
+    set("s-bond", add.bond); set("s-rounding", total - before); set("s-total", total);
+    var over = total - cost - uncostedSell;
+    document.getElementById("s-margin").textContent = money(over) + (total ? "  (" + Math.round(over / total * 100) + "% of price)" : "");
+    document.getElementById("s-psf").textContent = sfBilled ? money(total / sfBilled) + " / SF" : "—";
+    document.getElementById("s-warn").hidden = complete;
+    set("b-cost", cost); set("b-total", total);
+    document.getElementById("b-over").textContent = money(over) + (total ? " (" + Math.round(over / total * 100) + "%)" : "");
+    document.getElementById("empty-hint").hidden = !!body.querySelector("tr");
+    body.querySelectorAll("tr").forEach(function (tr) {
+      var b = tr.querySelector(".to-list"); if (!b) return;
+      var d = tr.querySelector("[name=description]").value.trim();
+      b.hidden = !d || !!PRICE[d.toLowerCase()];
+    });
+  }
+  function dirty() { document.getElementById("dirty").hidden = false; document.getElementById("save-first").hidden = false;
+    document.querySelectorAll("#print button, #preview").forEach(function (b) { b.classList.add("is-off"); }); }
+  document.getElementById("print").addEventListener("submit", function (e) { if (!document.getElementById("dirty").hidden) e.preventDefault(); });
+  document.getElementById("preview").addEventListener("click", function (e) { if (!document.getElementById("dirty").hidden) e.preventDefault(); });
+  function picks() { return Array.prototype.filter.call(document.querySelectorAll(".gc-picks input"), function (c) { return c.checked; }); }
+  function syncPrint() {
+    var p = picks(), first = p.length ? p[0].value : "";
+    document.getElementById("preview").href = "/projects/{{ project.id }}/proposal/preview?gc=" + first;
+    document.getElementById("dl-btn").textContent = p.length > 1 ? "Download " + p.length + " PDFs (.zip)" : "Download PDF";
+  }
+  document.querySelectorAll(".gc-picks input").forEach(function (c) { c.addEventListener("change", syncPrint); });
+  var allb = document.getElementById("all-gcs");
+  if (allb) allb.addEventListener("click", function () { document.querySelectorAll(".gc-picks input").forEach(function (c) { c.checked = true; }); syncPrint(); });
+  syncPrint();
+  function grow(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; }
+  function addRow(tpl, tb) { tb.appendChild(document.getElementById(tpl).content.cloneNode(true));
+    calc(); }
+  document.getElementById("add-line").addEventListener("click", function () { addRow("row-tpl", body); dirty(); });
+  document.getElementById("add-extra").addEventListener("click", function () { addRow("extra-tpl", xbody); dirty(); });
+  [body, xbody].forEach(function (tb) {
+    tb.addEventListener("click", function (e) { if (e.target.classList.contains("del")) { e.target.closest("tr").remove(); calc(); dirty(); } });
+  });
+  // Adding from the price list copies its trade, unit, material and labor into this bid
+  var quick = document.getElementById("quick-add"), box = document.getElementById("quick-item"),
+      list = document.getElementById("quick-list"), shown = [], active = -1;
+  function esc(t) { var d = document.createElement("div"); d.textContent = t == null ? "" : t; return d.innerHTML; }
+  function rate(v) { return v == null ? "—" : money(v); }
+  function closeList() { if (!list) return; list.hidden = true; box.setAttribute("aria-expanded", "false"); active = -1; }
+  function mark(i) {
+    active = i;
+    Array.prototype.forEach.call(list.children, function (li, k) { li.classList.toggle("on", k === i); li.setAttribute("aria-selected", k === i); });
+    if (i >= 0 && list.children[i]) list.children[i].scrollIntoView({ block: "nearest" });
+  }
+  function openList() {
+    var q = box.value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+    shown = Object.keys(PRICE).map(function (k) { return PRICE[k]; }).filter(function (it) {
+      var hay = (it.name + " " + (it.section || "")).toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    }).sort(function (a, b) { return (a.section || "").localeCompare(b.section || "") || a.name.localeCompare(b.name); });
+    list.innerHTML = shown.length ? shown.map(function (it, i) {
+      return '<li role="option" data-i="' + i + '"><span class="ci-main"><b>' + esc(it.name) + '</b>' +
+        (it.section ? '<span class="ci-tag">' + esc(it.section) + '</span>' : '') + '</span>' +
+        '<span class="ci-sub">Material ' + rate(it.material) + ' · Labor ' + rate(it.labor) + ' per ' + esc(it.unit) + '</span></li>';
+    }).join("") : '<li class="ci-none">Nothing in the price list matches. Use "add a custom line" instead.</li>';
+    var r = box.getBoundingClientRect(), bar = document.querySelector(".save-bar, .sticky-save"),
+        floor = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+    list.classList.toggle("up", floor - r.bottom < 260 && r.top > floor - r.bottom);
+    list.hidden = false; box.setAttribute("aria-expanded", "true"); mark(shown.length && q ? 0 : -1);
+  }
+  if (box) {
+    box.addEventListener("focus", openList);
+    box.addEventListener("input", function (e) { e.stopPropagation(); openList(); });
+    box.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); if (list.hidden) openList(); mark(Math.min(active + 1, shown.length - 1)); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); mark(Math.max(active - 1, 0)); }
+      else if (e.key === "Enter") { e.preventDefault(); if (active >= 0 && shown[active]) addItem(shown[active]); else quick.click(); }
+      else if (e.key === "Escape") closeList();
+    });
+    list.addEventListener("mousedown", function (e) {
+      var li = e.target.closest("li[data-i]"); if (!li) return;
+      e.preventDefault(); addItem(shown[+li.dataset.i]);
+    });
+    document.addEventListener("click", function (e) { if (!e.target.closest(".combo")) closeList(); });
+  }
+  if (quick) quick.addEventListener("click", function () {
+    var it = PRICE[box.value.trim().toLowerCase()] || (active >= 0 ? shown[active] : null) || (shown.length === 1 ? shown[0] : null);
+    if (!it) { box.focus(); openList(); return; }
+    addItem(it);
+  });
+  function addItem(it) {
+    closeList();
+    var last = body.querySelector("tr:last-child");
+    var empty = last && !Array.prototype.some.call(last.querySelectorAll("input:not([name=waste_pct]), textarea"), function (x) { return x.value.trim(); });
+    if (!empty) { addRow("row-tpl", body); last = body.querySelector("tr:last-child"); }
+    last.querySelector("[name=section]").value = it.section || "";
+    last.querySelector("[name=description]").value = it.name;
+    last.querySelector("[name=unit]").value = it.unit;
+    if (it.material != null) last.querySelector("[name=material]").value = it.material;
+    if (it.labor != null) last.querySelector("[name=labor]").value = it.labor;
+    box.value = ""; grow(last.querySelector("textarea")); calc(); dirty();
+    last.querySelector("[name=quantity]").focus();
+  }
+  body.addEventListener("input", function (e) { if (e.target.tagName === "TEXTAREA") grow(e.target); });
+  form.addEventListener("input", function () { calc(); dirty(); });
+  form.addEventListener("change", function () { calc(); });
+  document.querySelectorAll("[data-starter]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var ta = document.getElementById(b.dataset.starter), have = ta.value.toLowerCase();
+      var firsts = ta.value.toLowerCase().split("\n").map(function (l) { return l.trim().split(/[\s,]+/)[0]; });
+      var add = STARTER[b.dataset.starter].filter(function (x) {
+        return have.indexOf(x.toLowerCase()) < 0 && firsts.indexOf(x.toLowerCase().split(/[\s,:]+/)[0]) < 0; });
+      ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + add.join("\n"); dirty();
+    });
+  });
+  body.querySelectorAll("textarea").forEach(grow);
+  // Save a custom line to the price list (owners, admins, lead estimators)
+  body.addEventListener("click", function (e) {
+    if (!e.target.classList.contains("to-list")) return;
+    var tr = e.target.closest("tr"), btn = e.target;
+    var data = new URLSearchParams({ name: tr.querySelector("[name=description]").value.trim(),
+      section: tr.querySelector("[name=section]").value, unit: tr.querySelector("[name=unit]").value,
+      material: tr.querySelector("[name=material]").value, labor: tr.querySelector("[name=labor]").value });
+    btn.disabled = true; btn.textContent = "Saving…";
+    fetch("/price-list/item", { method: "POST", body: data, credentials: "same-origin", headers: { accept: "application/json" } })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || r.status); return j; }); })
+      .then(function (it) {
+        PRICE[it.name.toLowerCase()] = it;
+        btn.textContent = "Saved to price list"; setTimeout(calc, 1500);
+      })
+      .catch(function (err) { btn.textContent = String(err.message || "Not saved"); btn.disabled = false; });
+  });
+  calc();
+})();
+</script>
+{% endblock %}

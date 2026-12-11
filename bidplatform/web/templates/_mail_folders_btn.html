@@ -1,0 +1,6 @@
+{# Phones: shows the current folder and opens the folder drawer #}
+{% set fl = namespace(label="Folders") %}{% if view == "bids" %}{% set fl.label = "Bid threads" %}{% elif view == "starred" %}{% set fl.label = "Starred" %}{% elif q %}{% set fl.label = "Search" %}{% else %}{% for f in folders + gc_folders %}{% if f.name == folder %}{% set fl.label = f.label %}{% endif %}{% endfor %}{% endif %}
+<button type="button" class="folders-btn" data-open-folders aria-controls="mail-folders" aria-expanded="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="M5.5 8h1.5M5.5 11h1.5"/></svg>
+  <span class="sr-only">Folders: </span><span>{{ fl.label }}</span>
+</button>

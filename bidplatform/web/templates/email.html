@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Email{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/mail", 'Email') }}
+<div class="page-head">
+  <div>
+    <h1>Bid intake</h1>
+    <p class="sub">What the board read from the mailbox. Invites with a project name, due date and trade go straight onto the board; the rest wait here for a look.</p>
+  </div>
+  {% if user.is_owner %}<div class="head-actions"><a class="button ghost" href="/settings/email">Email settings</a></div>{% endif %}
+</div>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+{% if personal %}<p class="muted small">Reading invites from {{ personal|join(", ") }}{% if ready %} and the shared bid mailbox{% endif %}.</p>{% endif %}
+{% if not ready and not personal %}<p class="notice">No mailbox is connected yet. Each person can connect their own on <a href="/settings/my-email">Settings → My email</a>.{% if user.is_owner %} A shared bid mailbox can also be added on <a href="/settings/email">Settings → Email</a>, from the board's PC.{% endif %}</p>{% endif %}
+{% if mail_status.finished %}<p class="muted small">Last read {{ local(mail_status.finished) }}: {{ mail_status.message }}</p>{% endif %}
+
+<h2>Needs review ({{ review|length }})</h2>
+{% if review %}
+<div class="email-cards">
+  {% for e in review %}
+  <div class="card email-card">
+    <div class="email-head"><b>{{ e.subject or "(no subject)" }}</b><span class="muted small num">{{ local(e.at) }}</span></div>
+    <div class="muted small">From {{ e.from }} &lt;{{ e.addr }}&gt;</div>
+    <div class="small">Read: {% if e.parsed.project %}<b>{{ e.parsed.project }}</b>{% endif %}{% if e.parsed.gc %} · {{ e.parsed.gc }}{% endif %}{% if e.parsed.trades %} · {{ e.parsed.trades|join(", ") }}{% endif %}{% if e.parsed.due %} · due {{ local(e.parsed.due) }}{% endif %}</div>
+    {% if e.parsed.missing %}<div class="small warn-text">Couldn't find: {{ e.parsed.missing|join(", ") }}</div>{% endif %}
+    {% if e.files or e.links %}<div class="small">{% if e.files %}Attached: {{ e.files|join(", ") }}{% endif %}{% if e.links %}{% if e.files %} · {% endif %}{{ e.links|length }} plan link{{ "s" if e.links|length != 1 }}: {% for l in e.links[:3] %}<a href="{{ l }}" target="_blank" rel="noopener">link {{ loop.index }}</a> {% endfor %}{% endif %}</div>{% endif %}
+    <details><summary class="small">Email text</summary><p class="muted small snippet">{{ e.snippet }}</p></details>
+    <div class="inline">
+      <a class="button" href="/projects/new?email={{ e.id }}">Add to board</a>
+      <form method="post" action="/email/{{ e.id }}/dismiss"><button type="submit" class="ghost">Not an invite</button></form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}<p class="muted">Nothing to review.</p>{% endif %}
+
+<h2>Added from email</h2>
+{% if added %}
+<table class="table"><thead><tr><th>Received</th><th>Project</th><th>From</th><th>Subject</th></tr></thead><tbody>
+{% for e in added %}<tr><td class="num">{{ local(e.at) }}</td><td>{% if e.project %}<a href="/projects/{{ e.project.id }}">{{ e.project.name }}</a>{% endif %}</td><td>{{ e.from }}{% if e.gc %} <span class="muted">({{ e.gc }})</span>{% endif %}</td><td>{{ e.subject }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p class="muted">No invites from email yet.</p>{% endif %}
+
+<h2>GC emails</h2>
+<p class="muted small">Mail from GCs on the board or about a project on the board. Senders are added to the GC's contacts.</p>
+{% if recent %}
+<table class="table"><thead><tr><th>Received</th><th>From</th><th>Subject</th><th>Project</th></tr></thead><tbody>
+{% for e in recent %}<tr><td class="num">{{ local(e.at) }}</td><td>{{ e.from }}{% if e.gc %} <span class="muted">({{ e.gc }})</span>{% endif %}</td><td>{{ e.subject }}</td><td>{% if e.project %}<a href="/projects/{{ e.project.id }}">{{ e.project.name }}</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p class="muted">None yet.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}General contractors{% endblock %}
+{% macro sorth(key) -%}
+  {%- set label = SORTS[key][0] -%}
+  {%- set on = sort == key -%}
+  {%- set next = ("asc" if dir == "desc" else "desc") if on else SORTS[key][1] -%}
+  <th aria-sort="{{ ('ascending' if dir == 'asc' else 'descending') if on else 'none' }}" class="sortable{{ ' on' if on }}">
+    <a href="/gcs?sort={{ key }}&dir={{ next }}{% if q %}&q={{ q|urlencode }}{% endif %}" title="Sort by {{ label|lower }}">{{ label }}<span class="arrow" aria-hidden="true">{% if on %}{{ "▲" if dir == "asc" else "▼" }}{% else %}↕{% endif %}</span></a>
+  </th>
+{%- endmacro %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>General contractors</h1>
+    <p class="sub">Every GC that has invited Forte to bid, with your track record and contacts. Win rate counts the board's results plus any past history entered on a GC's page.</p>
+  </div>
+</div>
+
+<form class="filters" method="get" action="/gcs">
+  <label for="q">Find</label>
+  <input type="search" id="q" name="q" value="{{ q }}" placeholder="GC name">
+  <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+  <button type="submit" class="ghost">Search</button>
+  <span class="muted">{{ rows|length }}{% if q %} of {{ total }}{% endif %} GCs</span>
+</form>
+
+<div class="table-wrap"><table>
+  <thead><tr>{{ sorth("name") }}{{ sorth("projects") }}{{ sorth("open") }}{{ sorth("bids") }}{{ sorth("won") }}{{ sorth("rate") }}{{ sorth("last") }}{{ sorth("contacts") }}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="col-name"><a href="/gcs/{{ r.company.id }}"><b>{{ r.company.name }}</b></a></td>
+      <td class="num" data-label="Invited">{{ r.projects|length }}</td>
+      <td class="num" data-label="Open now">{{ r.open_now or "—" }}</td>
+      <td class="num" data-label="Bid">{{ r.bids + (r.company.past_bids or 0) }}</td>
+      <td class="num" data-label="Won">{{ r.wins_total }}</td>
+      <td class="num" data-label="Win rate">{% if r.win_rate is not none %}{{ (r.win_rate * 100)|round|int }}% <span class="muted">({{ r.wins_total }}/{{ r.decided }})</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="num" data-label="Last invite">{{ local(r.last_invite) if r.last_invite else "—" }}</td>
+      <td class="num" data-label="Contacts">{{ r.contacts or "—" }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">{% if q %}No GC matches "{{ q }}". <a href="/gcs">Show all</a>.{% else %}No GCs yet. They appear when invites are imported.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

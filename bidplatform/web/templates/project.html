@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/board", 'Bid board') }}
+<h1>{{ p.name }}</h1>
+<p class="sub">{{ [p.city, p.state]|select|join(", ") }}</p>
+{% if added_msg %}<p class="notice" role="status">{{ added_msg }}</p>{% endif %}
+
+<div class="card grid">
+  <div><small>Priority</small>{% if ps.biddable %}<span class="tier {{ ps.tier }}">{{ ps.tier }}</span> score {{ "%.1f"|format(ps.score) }}{% else %}Not biddable{% endif %}</div>
+  <div><small>First bid due</small>{{ local(ps.first_due) }}{% if ps.days_left is not none %} · {{ days_left(ps.days_left) }}{% endif %}</div>
+  <div><small>Size</small>{{ sf(p.size_sf) }}</div>
+  <div><small>Stage</small><span class="stage s-{{ p.decision }}">{{ STAGE_LABELS[p.decision] }}</span></div>
+  <div><small>Estimator</small>{{ assignee or "Unassigned" }}</div>
+  <details class="score-why">
+    <summary>Why this score</summary>
+    <p class="muted">{{ why.summary }}</p>
+    {% if why.rows %}<table class="score-table">
+      <thead><tr><th>Part</th><th class="num">Points</th><th class="num">× Weight</th><th class="num">= Score</th><th>Why</th></tr></thead>
+      <tbody>{% for r in why.rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.pts }}</td><td class="num">{{ r.weight }}</td><td class="num"><b>{{ r.total }}</b></td><td>{{ r.why }}</td></tr>{% endfor %}</tbody>
+    </table>{% endif %}
+  </details>
+</div>
+
+<div class="card proposal-card">
+  <div><b>Proposal</b><br>
+  {% if prop_info %}<span class="muted">{{ prop_info.number }}{% if prop_info.revision %} R{{ prop_info.revision }}{% endif %} · {{ prop_info.lines }} line{{ "s" if prop_info.lines != 1 }} · {{ money(prop_info.total) }}{% if prop_info.issued %} · printed {{ local(prop_info.issued) }}{% else %} · draft{% endif %}</span>
+  {% else %}<span class="muted">Not started. Build the bid here and print a branded PDF for each GC.</span>{% endif %}</div>
+  <a class="button{{ ' ghost' if prop_info }}" href="/projects/{{ p.id }}/proposal">{{ "Open proposal" if prop_info else "Start proposal" }}</a>
+</div>
+
+<h2>Progress</h2>
+<form class="card stack" method="post" action="/projects/{{ p.id }}/update">
+  <div class="inline">
+    <label for="stage">Stage</label>
+    <select id="stage" name="stage">
+      {% for k, label in STAGES %}<option value="{{ k }}" {{ "selected" if k == p.decision }}>{{ label }}</option>{% endfor %}
+    </select>
+    {% if user.can_assign %}
+    <label for="assignee">Estimator</label>
+    <select id="assignee" name="assignee">
+      <option value="">Unassigned</option>
+      {% for id, name in team %}<option value="{{ id }}" {{ "selected" if id == p.assignee_id }}>{{ name }}{% if id == user.id %} (me){% endif %}</option>{% endfor %}
+    </select>
+    {% else %}<span class="muted">Estimator: {{ assignee or "Unassigned" }}</span>{% endif %}
+  </div>
+  {% if p.decision == "won" and project_gcs %}
+  <div class="inline">
+    <label for="awarded_gc">Won through</label>
+    <select id="awarded_gc" name="awarded_gc">
+      {% if not p.awarded_gc_id %}<option value="">Pick the GC that awarded it</option>{% endif %}
+      {% for id, name in project_gcs %}<option value="{{ id }}" {{ "selected" if id == p.awarded_gc_id }}>{{ name }}</option>{% endfor %}
+    </select>
+    {% if not p.awarded_gc_id %}<span class="soon">Pick one so the win counts for the right GC.</span>{% endif %}
+  </div>
+  {% endif %}
+  <label for="notes">Notes</label>
+  <textarea id="notes" name="notes" placeholder="Scope questions, exclusions, what's left to do">{{ p.notes }}</textarea>
+  <div><button type="submit">Save</button></div>
+</form>
+
+<div class="section-head">
+  <h2 id="email">Email{% if threads %} <span class="muted count-note">{{ threads|length }}</span>{% endif %}</h2>
+  <a class="button ghost" href="/mail/compose?project={{ p.id }}">+ New email</a>
+</div>
+{% if emsg %}<p class="notice" role="status">{{ emsg }}</p>{% endif %}
+{% if threads %}
+<ul class="threads project-threads">
+  {% for t in threads %}
+  <li>
+    <details>
+      <summary>
+        <span class="t-from"><span class="t-name">{{ t.from }}</span>{% if t.org %}<span class="t-org">{{ t.org }}</span>{% endif %}</span>
+        <span class="t-subj" title="{{ t.full }}">{{ t.subject }}{% if t.count > 1 %} <span class="t-count">{{ t.count }}</span>{% endif %}</span>
+        <span class="t-meta">{% if not t.mine %}<span class="muted small">{{ t.owner }}'s mailbox</span>{% endif %}<span class="muted num">{{ local(t.date) }}</span></span>
+      </summary>
+      <div class="thread-body">
+        {% for m in t.msgs %}{% if loop.first %}
+        <div class="thread-msg">
+          <div class="thread-msg-head"><b>{{ m.from }}</b><span class="muted small num">{{ local(m.date) }}</span></div>
+          <div class="mail-text small">{{ m.text }}</div>
+        </div>
+        {% else %}
+        <details class="thread-older">
+          <summary><b>{{ m.from }}</b>{% if m.subject != t.full %} <span class="muted o-subj">· {{ m.subject }}</span>{% endif %}<span class="muted small num">{{ local(m.date) }}</span></summary>
+          <div class="mail-text small">{{ m.text }}</div>
+        </details>
+        {% endif %}{% endfor %}
+        <div class="inline thread-actions">
+          {% if t.mine %}<a class="button ghost small" href="/mail/t/{{ t.open }}?back={{ ('/projects/' ~ p.id ~ '#email')|urlencode }}">Open in Email to reply</a>{% endif %}
+          {% if t.can_remove %}<form method="post" action="/projects/{{ p.id }}/threads/remove" onsubmit="return confirm('Remove this email from {{ p.name|e }}? It stays in the mailbox, and automatic linking won\'t add it back.')">
+            <input type="hidden" name="owner" value="{{ t.owner_id }}">{% for k in t.thread_keys %}<input type="hidden" name="thread" value="{{ k }}">{% endfor %}
+            <button type="submit" class="ghost small">Not part of this project</button></form>{% endif %}
+          {% if not t.manual %}<span class="muted small">Linked automatically: the subject names this project.</span>{% endif %}
+        </div>
+      </div>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No emails linked yet. Emails link themselves when the subject names this project; you can also link one from Email.</p>
+{% endif %}
+{% if plan_links %}
+<div class="plan-links">
+  <span class="muted small">Plan links</span>
+  {% for g in plan_links %}
+  <span class="plan-group">{% if g.urls|length == 1 %}<a href="{{ g.urls[0] }}" target="_blank" rel="noopener">{{ g.site }}</a>{% else %}{{ g.site }}{% for u in g.urls %} <a href="{{ u }}" target="_blank" rel="noopener" title="{{ u }}">{{ loop.index }}</a>{% endfor %}{% endif %}{% if g.gc %} <span class="muted">· {{ g.gc }}</span>{% endif %}</span>
+  {% endfor %}
+</div>
+{% endif %}
+{% if emails %}
+<details class="other-emails">
+  <summary class="muted small">{{ emails|length }} more email{{ "s" if emails|length != 1 }} read by the board (shared bid mailbox)</summary>
+  <ol class="history email-log">
+    {% for e in emails %}<li><span class="muted num">{{ local(e.at) }}</span> <b>{{ e.from }}</b>{% if e.gc %} <span class="muted">({{ e.gc }})</span>{% endif %}
+      <details><summary>{{ e.subject or "(no subject)" }}</summary><p class="muted small snippet">{{ e.snippet }}</p></details></li>{% endfor %}
+  </ol>
+</details>
+{% endif %}
+
+<h2>History</h2>
+{% if history %}
+<ol class="history">
+  {% for h in history %}<li><span class="muted num">{{ local(h.at) }}</span> <b>{{ h.who }}</b> {{ h.text }}</li>{% endfor %}
+</ol>
+{% else %}<p class="muted">No changes yet. Stage changes, assignments, notes and uploads show up here with who made them.</p>{% endif %}
+
+<h2 id="files">GCs, invites and files</h2>
+<div class="inline" style="justify-content:space-between;margin-bottom:8px">
+  <p class="muted" style="margin:0">Each GC that invited Forte, with its trade packages and the files it posted. A set several GCs posted is stored once and marked as shared.</p>
+  <a class="button ghost" href="/projects/new?project={{ p.id }}">+ Add an invite from another GC</a>
+</div>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+{% if removed.count %}<p class="notice">{{ removed.count }} plan file{{ "s" if removed.count != 1 }} ({{ mb(removed.bytes) }}) {{ "were" if removed.count != 1 else "was" }} deleted on {{ local(removed.at) }} to free space.</p>{% endif %}
+{% if user.is_admin and has_plans %}
+<form method="post" action="/storage/review" class="inline" style="margin-bottom:12px">
+  <input type="hidden" name="project" value="{{ p.id }}">
+  <button type="submit" class="ghost">Delete this project's plans…</button>
+  <span class="muted small">Frees disk space; the project, history and Bid folder stay.</span>
+</form>
+{% endif %}
+<form class="card" method="post" action="/projects/{{ p.id }}/files" enctype="multipart/form-data">
+  <div class="inline">
+    <input type="file" name="files" id="files-input" multiple required aria-label="Files to upload">
+    <select name="category" id="category" aria-label="File type">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
+    <button type="submit">Upload</button>
+  </div>
+  <p class="muted" style="margin:8px 0 0">Identical files are stored once, so uploading the same set from another GC costs no extra space.{% if folder %} On the PC you can also drop files straight into <code>{{ folder }}</code>; they appear here within a minute.{% endif %}</p>
+</form>
+{% if sorted_files %}
+<section class="card sorted" id="sorted">
+  <header class="gc-head">
+    <div><h3>What to look at</h3>
+      <span class="muted small">One list per GC, from the files that GC posted. Sorted for exterior work from sheet numbers, titles and spec sections{% if reading %}. Reading {{ reading }} file{{ "s" if reading != 1 }} now; this list sharpens when that's done{% endif %}.</span></div>
+  </header>
+  {% set many = sorted_files|length > 1 %}
+  {% for src in sorted_files %}
+  <details class="sort-gc" {{ "open" if not many }}>
+    <summary><span class="sg-name">{{ src.name }}</span>
+      <span class="muted small">{% for gkey, glabel, entries in src.groups %}{{ glabel }} {{ entries|length }}{{ " · " if not loop.last }}{% endfor %}</span>
+      {% if src.only %}<span class="pill only" title="Files that no other GC on this project posted">{{ src.only }} only from {{ "this GC" if src.gc_id else "the team" }}</span>{% endif %}
+    </summary>
+    {% if src.only_sheets %}<p class="only-note">Sheets only in {{ src.name }}'s files: {{ src.only_sheets[:15]|join(", ") }}{% if src.only_sheets|length > 15 %} and {{ src.only_sheets|length - 15 }} more{% endif %}. Check whether the other GCs have an older or partial set.</p>{% endif %}
+  {% for gkey, glabel, entries in src.groups %}
+  <details class="sort-group g-{{ gkey }}">
+    <summary>{{ glabel }} <span class="muted">({{ entries|length }})</span>{% set n_only = entries|selectattr("only")|list|length %}{% if n_only %} <span class="pill only">{{ n_only }} only here</span>{% endif %}</summary>
+    <ul class="sort-list">
+    {% for e in entries %}
+      <li>
+        <div class="sort-main">
+          <b>{{ e.label }}</b>{% if e.new %} <span class="pill rush">new</span>{% endif %}{% if e.manual %} <span class="pill">marked by hand</span>{% endif %}{% if e.only %} <span class="pill only" title="No other GC on this project posted this file">only from {{ src.name }}</span>{% endif %}
+          <span class="muted small">{{ e.file.name }}{% if e.pages %} · page{{ "s" if "-" in e.pages or "," in e.pages }} {{ e.pages }}{% endif %}{% if e.sheets %} · {{ e.sheets }}{% endif %}{% if e.note %} · {{ e.note }}{% endif %}</span>
+        </div>
+        <div class="sort-actions">
+          {% if e.file.blob_sha256 %}<a href="/files/{{ e.file.id }}{% if e.first_page %}#page={{ e.first_page }}{% endif %}" target="_blank" rel="noopener">Open{% if e.first_page and e.first_page > 1 %} at p. {{ e.first_page }}{% endif %}</a>{% else %}<span class="muted small">Not downloaded yet</span>{% endif %}
+          <form method="post" action="/files/{{ e.file.id }}/relevance" class="inline-form">
+            {% if e.manual %}<button class="link muted" name="value" value="auto" title="Let the board sort it again">Undo</button>
+            {% else %}{% if gkey != "key" %}<button class="link muted" name="value" value="key" title="Always show this file under Key for Forte">Key</button>{% endif %}
+            {% if gkey != "not" %}<button class="link muted" name="value" value="not" title="Move this file to Not ours">Not ours</button>{% endif %}{% endif %}
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+    </ul>
+  </details>
+  {% endfor %}
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+{% for g in companies %}
+<section class="card gc-block">
+  <header class="gc-head">
+    <div>
+      <h3>{% if g.gc %}<a href="/gcs/{{ g.gc.id }}">{{ g.name }}</a>{% else %}{{ g.name }}{% endif %}</h3>
+      {% if g.contacts %}<span class="muted small">{% for c in g.contacts %}<a href="/contacts/{{ c.id }}">{{ c.name }}</a>{% if c.email %} · <a href="mailto:{{ c.email }}">{{ c.email }}</a>{% endif %}{% if c.phone %} · {{ c.phone }}{% endif %}{{ "; " if not loop.last }}{% endfor %}</span>{% endif %}
+      {% if not g.gc %}<span class="muted small">Uploaded on the board or dropped into the project's folder on the PC.</span>{% endif %}
+    </div>
+    <span class="muted small num">{{ g.files|length }} file{{ "s" if g.files|length != 1 }}{% if g.hidden %} · {{ g.hidden|length }} hidden{% endif %}{% if g.files or g.hidden %} · {{ mb(g.bytes) }}{% endif %}{% if g.shared %} · {{ g.shared }} shared{% endif %}{% if g.missing %} · {{ g.missing }} not downloaded{% endif %}</span>
+  </header>
+  {% if g.invites %}
+  <table class="gc-invites">
+    <thead><tr><th>Trade package</th><th>Due</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for r in g.invites %}
+      <tr>
+        <td data-label="Trade">{{ r.inv.trade }}{% if not r.inv.qualifies %} <span class="pill">{{ "interior: not bidding now" if r.inv.trade_group == "Interior" else "not our trade" }}</span>{% endif %}
+          {% if r.inv.nda_required %} <span class="pill">NDA</span>{% endif %}
+          {% if r.inv.request_type != "PROPOSAL" %} <span class="pill">{{ r.inv.request_type|lower }}</span>{% endif %}
+          {% if r.inv.source == "manual" %} <span class="pill" title="Added by {{ (r.inv.raw or {}).get('added_by', 'the team') }}; Bid Board refreshes don't change it">added by hand</span>{% endif %}</td>
+        <td class="num" data-label="Due">{{ local(r.inv.due_at) }}</td>
+        <td data-label="Status">{{ r.status }}</td>
+        <td>{% if r.inv.url %}<a href="{{ r.inv.url }}" target="_blank" rel="noopener noreferrer">{{ "BuildingConnected" if r.inv.source != "manual" else "Link" }} ↗</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if g.files or g.hidden %}
+  <details class="gc-files" {{ "open" if g.files|length <= 12 }}>
+    <summary>Files ({{ g.files|length }})</summary>
+    <table>
+      <thead><tr><th>File</th><th>Type</th><th>Size</th><th></th></tr></thead>
+      <tbody>
+      {% for e in g.files %}
+        <tr>
+          <td>{{ e.file.name }}{% if e.file.folder %}<br><span class="muted">{{ e.file.folder }}</span>{% endif %}
+            {% if e.shared %} <span class="pill" title="The same file was posted by {{ e.shared }} other GC{{ 's' if e.shared != 1 }}; it's stored once">shared</span>{% endif %}</td>
+          <td data-label="Type">{{ e.file.category }}{% if not g.gc %}<br><span class="muted">{{ "Added on the PC" if e.file.source == "folder" else "Uploaded" }}</span>{% endif %}</td>
+          <td class="num" data-label="Size">{{ mb(e.file.size) }}</td>
+          <td>{% if e.stored %}<a href="/files/{{ e.stored.id }}" target="_blank" rel="noopener">Open</a>{% else %}<span class="muted">Not downloaded yet</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if g.hidden %}
+    <details class="hidden-files">
+      <summary>Hidden ({{ g.hidden|length }}): older takeoff versions and hand-off files</summary>
+      <p class="muted small">Only the newest Takeoff report and Internal check packet show above. These are kept and still open; the proposal reads its quantities from the newest Proposal lines file here.</p>
+      <table>
+        <tbody>
+        {% for e in g.hidden %}
+          <tr>
+            <td>{{ e.file.name }}{% if e.file.folder %}<br><span class="muted">{{ e.file.folder }}</span>{% endif %}</td>
+            <td data-label="Type">{{ e.file.category }}<br><span class="muted">{{ "Added on the PC" if e.file.source == "folder" else "Uploaded" }}</span></td>
+            <td class="num" data-label="Size">{{ mb(e.file.size) }}</td>
+            <td>{% if e.stored %}<a href="/files/{{ e.stored.id }}" target="_blank" rel="noopener">Open</a>{% else %}<span class="muted">Not downloaded yet</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+  </details>
+  {% elif g.gc %}<p class="muted small" style="margin:8px 0 0">No files from this GC yet.</p>{% endif %}
+</section>
+{% else %}
+<p class="muted">No invites or files yet. Upload the plan set above.</p>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Suppliers{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>{{ "Removed suppliers" if removed else "Suppliers" }}</h1>
+    <p class="sub">The stores and reps Forte buys material from: what they sell, who to call, account numbers and notes.</p>
+  </div>
+</div>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+
+<form class="filters" method="get" action="/suppliers">
+  <label for="q">Find</label>
+  <input type="search" id="q" name="q" value="{{ q }}" placeholder="Supplier, material or rep">
+  {% if removed %}<input type="hidden" name="removed" value="1">{% endif %}
+  <button type="submit" class="ghost">Search</button>
+  <span class="muted">{{ rows|length }}{% if q %} of {{ total }}{% endif %} supplier{{ "s" if rows|length != 1 }}</span>
+</form>
+{% if materials and not removed %}
+<p class="chips">{% for m in materials %}<a class="pill{{ ' on' if q|lower == m|lower }}" href="/suppliers?q={{ m|urlencode }}">{{ m }}</a>{% endfor %}
+  {% if q %}<a class="pill more" href="/suppliers">Show all</a>{% endif %}</p>
+{% endif %}
+
+<div class="table-wrap"><table class="js-sort" data-sort-default="name">
+  <thead><tr><th data-sort="name">Supplier</th><th>Sells</th><th data-sort="branch">Branch</th><th>Phone</th><th data-sort="reps" data-type="num" class="num">Reps</th></tr></thead>
+  <tbody>
+  {% for x in rows %}{% set reps = x.contacts|selectattr('active')|list %}
+    <tr data-name="{{ x.name|lower }}" data-branch="{{ (x.branch or '')|lower }}" data-reps="{{ reps|length }}">
+      <td class="col-name"><a href="/suppliers/{{ x.id }}"><b>{{ x.name }}</b></a>{% if reps %}<br><span class="muted small">{{ reps|map(attribute='name')|join(', ') }}</span>{% endif %}</td>
+      <td data-label="Sells">{% for m in x.materials[:5] %}<span class="pill">{{ m }}</span>{% endfor %}{% if x.materials|length > 5 %}<span class="pill more" title="{{ x.materials[5:]|join(', ') }}">+{{ x.materials|length - 5 }}</span>{% endif %}</td>
+      <td data-label="Branch">{{ x.branch or "—" }}</td>
+      <td data-label="Phone">{% if x.phone %}<a href="tel:{{ x.phone }}">{{ x.phone }}</a>{% else %}—{% endif %}</td>
+      <td class="num" data-label="Reps">{{ reps|length or "—" }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="empty">{% if q %}No supplier matches "{{ q }}". <a href="/suppliers{{ '?removed=1' if removed }}">Show all</a>.{% elif removed %}No removed suppliers.{% else %}No suppliers yet. Add the stores you buy from below.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if not removed %}
+<details class="card add-form" {{ "open" if not total }}>
+  <summary>Add a supplier</summary>
+  <form class="form-grid" method="post" action="/suppliers">
+    <div class="field"><label for="sn">Name</label><input id="sn" name="name" required maxlength="200" placeholder="e.g. ABC Supply – Salt Lake"></div>
+    <div class="field wide"><label for="ss">What they sell <span class="muted">(separate with commas)</span></label><input id="ss" name="sells" maxlength="2000" placeholder="Siding, Trim, Housewrap"></div>
+    <div class="field"><label for="sb">Branch / address</label><input id="sb" name="branch" maxlength="300"></div>
+    <div class="field"><label for="sp">Phone</label><input id="sp" name="phone" maxlength="60" inputmode="tel"></div>
+    <div><button type="submit">Add supplier</button></div>
+  </form>
+</details>
+{% endif %}
+<p class="muted small">{% if removed %}<a href="/suppliers">Back to suppliers</a>{% elif n_removed %}<a href="/suppliers?removed=1">Removed suppliers ({{ n_removed }})</a>{% endif %}</p>
+{% endblock %}

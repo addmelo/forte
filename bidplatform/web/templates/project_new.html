@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ "Add an invite" if proj else "New project" }}{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{% if proj %}{{ back('/projects/' ~ proj.id ~ '', proj.name) }}{% else %}{{ back("/board", 'Bid board') }}{% endif %}
+<h1>{% if proj %}Add an invite to {{ proj.name }}{% else %}New project{% endif %}</h1>
+<p class="sub">{% if proj %}Another GC invited Forte to this job. Each trade package becomes its own invite under that GC.{% else %}For a bid that came by email, phone or a GC's own portal. It's scored and ranked like a BuildingConnected invite, and Bid Board refreshes never change it.{% endif %}</p>
+
+{% if errors %}<div class="notice errors" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+
+<form class="card stack" method="post" action="/projects/new">
+  {% if proj %}<input type="hidden" name="project_id" value="{{ proj.id }}">{% endif %}
+  {% if email_id %}<input type="hidden" name="email_id" value="{{ email_id }}"><p class="notice" style="margin:0">Filled in from the email. Check the details; its attached plans and download links are saved to the project when you add it.</p>{% endif %}
+  <div class="form-grid">
+    {% if not proj %}
+    <h3 class="form-section wide">Project</h3>
+    <div class="field wide"><label for="name">Project name</label>
+      <input id="name" name="name" required maxlength="300" value="{{ m.project }}" placeholder="e.g. Lehi Exchange Building B3" autocomplete="off">
+      <span class="hint">If it's already on the board under this name, the invite is added to that project.</span></div>
+    <div class="field"><label for="city">City</label><input id="city" name="city" value="{{ m.city }}"></div>
+    <div class="field"><label for="state">State</label><input id="state" name="state" value="{{ m.state or 'UT' }}" maxlength="10"></div>
+    <div class="field"><label for="size_sf">Size (sq ft)</label><input id="size_sf" name="size_sf" inputmode="numeric" value="{{ m.size_sf }}" placeholder="optional"></div>
+    {% endif %}
+
+    <h3 class="form-section wide">General contractor</h3>
+    <div class="field"><label for="gc">GC</label>
+      <input id="gc" name="gc" list="gc-list" value="{{ m.gc }}" placeholder="Pick or type a new one" autocomplete="off" {{ "required" if proj }}>
+      <datalist id="gc-list">{% for n in gc_names %}<option value="{{ n }}">{% endfor %}</datalist>
+      {% if proj and proj.gcs %}<span class="hint">Already invited: {{ proj.gcs|join(", ") }}</span>{% endif %}</div>
+    <div class="field"><label for="contact_name">Contact name</label><input id="contact_name" name="contact_name" value="{{ m.contact_name }}" autocomplete="off"></div>
+    <div class="field"><label for="contact_email">Email</label><input id="contact_email" name="contact_email" type="email" value="{{ m.contact_email }}" autocomplete="off"></div>
+    <div class="field"><label for="contact_phone">Phone</label><input id="contact_phone" name="contact_phone" type="tel" value="{{ m.contact_phone }}" autocomplete="off"></div>
+
+    <h3 class="form-section wide">Bid</h3>
+    <fieldset class="field wide"><legend>Trade packages</legend>
+      <div class="trade-picks">{% for t in trades %}<label><input type="checkbox" name="trade" value="{{ t }}" {{ "checked" if t in m.trades }}>{{ t }}</label>{% endfor %}</div>
+      <input name="other_trades" aria-label="Other trade packages" value="{{ (m.trades|reject('in', trades)|list)|join(', ') }}" placeholder="Others, separated by commas (e.g. Cast Stone, Sheet Metal)">
+    </fieldset>
+    <div class="field"><label for="due">Bid due</label><input id="due" name="due" type="datetime-local" value="{{ m.due }}">
+      <span class="hint">Mountain time. Leave blank if there's no date yet.</span></div>
+    <div class="field"><label for="link">Link</label><input id="link" name="link" type="url" value="{{ m.link }}" placeholder="https:// (portal, Procore, email link)"></div>
+    {% if not proj and user.can_assign %}
+    <div class="field"><label for="assignee">Estimator</label>
+      <select id="assignee" name="assignee"><option value="">Unassigned</option>
+        {% for id, name in team %}<option value="{{ id }}">{{ name }}{% if id == user.id %} (me){% endif %}</option>{% endfor %}</select></div>
+    {% elif not proj and not user.sees_all %}
+    <div class="field"><label>Estimator</label><span>You (so you can see it)</span></div>
+    {% endif %}
+    <div class="field wide"><label for="notes">Notes</label><textarea id="notes" name="notes" placeholder="Scope, where the invite came from, anything to remember"></textarea></div>
+  </div>
+  <div class="inline"><button type="submit">{{ "Add invite" if proj else "Add project" }}</button>
+    <a href="{{ '/projects/%d' % proj.id if proj else '/board' }}" class="muted">Cancel</a></div>
+</form>
+{% endblock %}

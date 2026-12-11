@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Restarting{% endblock %}
+{% block body %}
+<h1>Restarting the board…</h1>
+<p class="sub" id="state">Loading the latest updates and making a backup. This page opens Today as soon as the board is back, usually within 15 seconds.</p>
+<p class="muted small">If nothing happens after a minute, check the <code>start.bat</code> window on the PC.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var tries = 0, wentDown = false, state = document.getElementById("state");
+  function check() {
+    tries += 1;
+    fetch("/healthz", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw 0; if (wentDown || tries > 6) location.href = "/"; else setTimeout(check, 1000); })
+      .catch(function () { wentDown = true; setTimeout(check, 1500); });
+    if (tries === 60) state.textContent = "Still waiting for the board to come back. Check the start.bat window on the PC.";
+  }
+  setTimeout(check, 2000);
+})();
+</script>
+{% endblock %}

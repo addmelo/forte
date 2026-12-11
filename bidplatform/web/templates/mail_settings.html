@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}My email{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/settings", 'Settings') }}
+<h1>My email</h1>
+<p class="sub">Your own mailbox in the board's Email section. Only you see your mailbox; threads you link to a project are shared with everyone who can see that project. Nothing is ever deleted for good: Delete moves mail to your Trash.</p>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+{% if not secure %}<p class="notice">This connection isn't secure, so the password box is turned off. Open the board on its PC or through its https address to enter your password.</p>{% endif %}
+<form class="card stack mail-compose" method="post" action="/settings/my-email">
+  <h3 class="form-section">You</h3>
+  <div class="form-grid">
+    <div><label for="email">Email address</label><input id="email" name="email" type="email" value="{{ a.email or '' }}" required></div>
+    <div><label for="display_name">Name on sent mail</label><input id="display_name" name="display_name" value="{{ a.display_name or user.name }}"></div>
+    <div><label for="username">Sign-in name</label><input id="username" name="username" value="{{ a.username or '' }}" placeholder="Usually your email address" autocomplete="off"></div>
+    <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" placeholder="{{ 'Saved. Leave blank to keep it' if has_pw else '' }}" {{ "disabled" if not secure }}></div>
+  </div>
+  <h3 class="form-section">Reading (IMAP)</h3>
+  <div class="form-grid">
+    <div><label for="imap_host">Incoming server</label><input id="imap_host" name="imap_host" value="{{ a.imap_host or mail_defaults.mail_server }}" placeholder="{{ mail_defaults.mail_server }}" required></div>
+    <div><label for="imap_port">Port</label><input id="imap_port" name="imap_port" value="{{ a.imap_port or mail_defaults.mail_imap_port }}" inputmode="numeric"></div>
+    <div><label for="lookback_days">Keep mail from the last (days)</label><input id="lookback_days" name="lookback_days" value="{{ a.lookback_days or 60 }}" inputmode="numeric"></div>
+  </div>
+  <h3 class="form-section">Sending (SMTP)</h3>
+  <div class="form-grid">
+    <div><label for="smtp_host">Outgoing server</label><input id="smtp_host" name="smtp_host" value="{{ a.smtp_host or mail_defaults.mail_server }}" placeholder="{{ mail_defaults.mail_server }}"></div>
+    <div><label for="smtp_port">Port</label><input id="smtp_port" name="smtp_port" value="{{ a.smtp_port or mail_defaults.mail_smtp_port }}" inputmode="numeric"></div>
+    <div><label for="smtp_security">Security</label><select id="smtp_security" name="smtp_security"><option value="ssl" {{ "selected" if (a.smtp_security or mail_defaults.mail_smtp_security) == "ssl" }}>SSL/TLS (usually port 465)</option><option value="starttls" {{ "selected" if (a.smtp_security or mail_defaults.mail_smtp_security) == "starttls" }}>STARTTLS (usually port 587)</option></select></div>
+  </div>
+  <label class="check"><input type="checkbox" name="save_sent" value="1" {{ "checked" if a.save_sent is not defined or a.save_sent or not a }}> Save a copy of sent mail in my Sent folder (turn off if your provider already does)</label>
+  <label class="check"><input type="checkbox" name="gc_folders" value="1" {{ "checked" if (a.gc_folders is not defined or a.gc_folders is none or a.gc_folders) }}> File each GC's email into its own folder (GCs → GC name). Email from anyone else stays in the Inbox.</label>
+  <div><label for="signature">Signature</label><textarea id="signature" name="signature" rows="4" placeholder="Name&#10;Estimator, Forte Builders LLC&#10;Phone">{{ a.signature or '' }}</textarea></div>
+  <label class="check sig-logo"><input type="checkbox" name="signature_logo" value="1" {{ "checked" if (a.signature_logo if a else True) }}> Add the Forte logo under my signature
+    <img src="/static/brand/logo-email.png" alt="Forte Builders logo" width="110" height="54"></label>
+  <label class="check"><input type="checkbox" name="enabled" value="1" {{ "checked" if (a.enabled if a else True) }}> Check my mailbox every few minutes</label>
+  <div class="inline">
+    <button type="submit" name="action" value="save">Save</button>
+    <button type="submit" name="action" value="test" class="ghost">Save and test</button>
+    <button type="submit" name="action" value="sync" class="ghost">Save and read my mail</button>
+  </div>
+  <p class="muted small" style="margin:0">Your password is kept in a file on the board's PC, not in the database, so it isn't in backups.</p>
+</form>
+{% endblock %}

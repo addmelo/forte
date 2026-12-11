@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Pipeline{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>Pipeline</h1>
+    <p class="sub">Drag a project to move it to the next stage. Drop it on Won, Lost or No bid when the bid is decided.</p>
+  </div>
+</div>
+
+<form class="filters" method="get" action="/pipeline">
+  {% if user.sees_all %}
+  <label for="p-who">Estimator</label>
+  <select id="p-who" name="who" onchange="this.form.submit()">
+    <option value="all" {{ "selected" if who == "all" }}>Everyone</option>
+    <option value="me" {{ "selected" if who == "me" }}>Me</option>
+    <option value="none" {{ "selected" if who == "none" }}>Unassigned</option>
+    {% for id, name in team %}<option value="{{ id }}" {{ "selected" if who == id|string }}>{{ name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <noscript><button type="submit">Filter</button></noscript>
+</form>
+
+<div class="kanban" id="kanban">
+  {% for k, label in OPEN_STAGES %}
+  <section class="col" data-stage="{{ k }}" aria-label="{{ label }}">
+    <div class="col-head"><span class="dot"></span>{{ label }}<span class="n" data-count>{{ cols[k]|length }}</span></div>
+    <div class="col-body">
+      {% for c in cols[k] %}
+      <a class="kcard" href="/projects/{{ c.id }}" draggable="true" data-id="{{ c.id }}">
+        <span class="title">{{ c.name }}</span>
+        <span class="meta">
+          {% if c.tier %}<span class="tier {{ c.tier }}">{{ c.tier }}</span>{% endif %}
+          <span class="num {{ 'soon' if c.days is not none and c.days < 2 and c.days >= 0 }}">{% if c.due %}{{ local(c.due) }}{% else %}No open bid date{% endif %}</span>{% if c.rush %}<span class="pill rush">Rush</span>{% endif %}
+        </span>
+        <span class="foot">
+          <span class="muted" style="font-size:12.5px">{{ c.city or "" }}{% if c.gcs %} · {{ c.gcs }} GC{{ "s" if c.gcs != 1 }}{% endif %}{% if c.files %} · {{ c.files }} file{{ "s" if c.files != 1 }}{% endif %}</span>
+          {% if c.assignee %}<span class="avatar" style="--h: {{ hue(c.assignee_id) }}" title="{{ c.assignee }}">{{ initials(c.assignee) }}</span>{% else %}<span class="muted" style="font-size:12px">Unassigned</span>{% endif %}
+        </span>
+      </a>
+      {% endfor %}
+      <p class="col-empty" {% if cols[k] %}hidden{% endif %}>Drop a project here</p>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+
+<div class="closed-zones" aria-label="Close a bid">
+  {% for k, label in CLOSED_LIST %}
+  <a class="zone z-{{ k }}" data-stage="{{ k }}" href="/board?stage={{ k }}&who={{ who }}" title="Drop a card here to mark it {{ label }}. Click to see them.">
+    <span class="zone-label">{{ label }}</span><b data-zcount>{{ closed[k] }}</b>
+    <span class="zone-hint">Drop here</span>
+  </a>
+  {% endfor %}
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var dragged = null, toast = document.getElementById("toast"), timer;
+  function say(msg) {
+    toast.textContent = msg; toast.hidden = false;
+    clearTimeout(timer); timer = setTimeout(function () { toast.hidden = true; }, 2600);
+  }
+  function recount() {
+    function move(card, stage) {
+    return fetch("/projects/" + card.dataset.id + "/stage", { method: "POST", body: new URLSearchParams({ stage: stage }), credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  document.querySelectorAll(".zone").forEach(function (zone) {
+    var n = zone.querySelector("[data-zcount]");
+    zone.addEventListener("dragover", function (e) { if (dragged) { e.preventDefault(); zone.classList.add("over"); } });
+    zone.addEventListener("dragleave", function () { zone.classList.remove("over"); });
+    zone.addEventListener("drop", function (e) {
+      e.preventDefault(); zone.classList.remove("over");
+      if (!dragged || dragged.dataset.busy) return;
+      var card = dragged; dragged = null;
+      // Hide rather than remove mid-drag so the browser can finish the drag cleanly.
+      card.dataset.busy = "1"; card.hidden = true; recount(); n.textContent = +n.textContent + 1;
+      move(card, zone.dataset.stage)
+        .then(function (d) { card.remove(); say(d.name + " marked " + d.label); })
+        .catch(function () {
+          delete card.dataset.busy; card.hidden = false; recount(); n.textContent = +n.textContent - 1;
+          say("Couldn't close it. Check your connection and sign-in, then try again.");
+        });
+    });
+  });
+  document.querySelectorAll(".col").forEach(function (col) {
+      var n = col.querySelectorAll(".kcard:not([hidden])").length;
+      col.querySelector("[data-count]").textContent = n;
+      col.querySelector(".col-empty").hidden = n > 0;
+    });
+  }
+  document.querySelectorAll(".kcard").forEach(function (card) {
+    card.addEventListener("dragstart", function (e) {
+      dragged = card; card.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", card.dataset.id);
+    });
+    card.addEventListener("dragend", function () { card.classList.remove("dragging"); dragged = null; });
+  });
+  function move(card, stage) {
+    return fetch("/projects/" + card.dataset.id + "/stage", { method: "POST", body: new URLSearchParams({ stage: stage }), credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  document.querySelectorAll(".zone").forEach(function (zone) {
+    var n = zone.querySelector("[data-zcount]");
+    zone.addEventListener("dragover", function (e) { if (dragged) { e.preventDefault(); zone.classList.add("over"); } });
+    zone.addEventListener("dragleave", function () { zone.classList.remove("over"); });
+    zone.addEventListener("drop", function (e) {
+      e.preventDefault(); zone.classList.remove("over");
+      if (!dragged || dragged.dataset.busy) return;
+      var card = dragged; dragged = null;
+      // Hide rather than remove mid-drag so the browser can finish the drag cleanly.
+      card.dataset.busy = "1"; card.hidden = true; recount(); n.textContent = +n.textContent + 1;
+      move(card, zone.dataset.stage)
+        .then(function (d) { card.remove(); say(d.name + " marked " + d.label); })
+        .catch(function () {
+          delete card.dataset.busy; card.hidden = false; recount(); n.textContent = +n.textContent - 1;
+          say("Couldn't close it. Check your connection and sign-in, then try again.");
+        });
+    });
+  });
+  document.querySelectorAll(".col").forEach(function (col) {
+    col.addEventListener("dragover", function (e) { if (dragged) { e.preventDefault(); col.classList.add("over"); } });
+    col.addEventListener("dragleave", function () { col.classList.remove("over"); });
+    col.addEventListener("drop", function (e) {
+      e.preventDefault(); col.classList.remove("over");
+      if (!dragged || dragged.dataset.busy) return;
+      var card = dragged, from = card.parentElement, stage = col.dataset.stage;
+      if (from === col.querySelector(".col-body")) return;
+      col.querySelector(".col-body").insertBefore(card, col.querySelector(".col-empty"));
+      recount();
+      move(card, stage)
+        .then(function (d) { say(d.name + " moved to " + d.label); })
+        .catch(function () {
+          from.insertBefore(card, from.querySelector(".col-empty")); recount();
+          say("Couldn't move it. Check your connection and sign-in, then try again.");
+        });
+    });
+  });
+})();
+</script>
+{% endblock %}

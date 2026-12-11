@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}New email{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/mail", 'Email') }}
+<h1>{% if d.proposal %}Email the proposal{% elif d.reply_to %}Reply{% elif d.forward_of %}Forward{% elif d.draft_id %}Draft{% else %}New email{% endif %}</h1>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+<form class="card stack mail-compose" method="post" action="/mail/send" enctype="multipart/form-data" id="compose">
+  <input type="hidden" name="reply_to" value="{{ d.reply_to }}">
+  <input type="hidden" name="forward_of" value="{{ d.forward_of }}">
+  <input type="hidden" name="company_id" value="{{ d.company_id }}">
+  <input type="hidden" name="proposal_gc" value="{{ d.proposal_gc }}">
+  <input type="hidden" name="draft_id" value="{{ d.draft_id }}" id="draft_id">
+  <input type="hidden" name="replaces_mid" value="{{ d.replaces_mid }}">
+  <input type="hidden" name="body_html" id="body_html" value="">
+  <div class="inline" style="justify-content:space-between"><span class="muted small">From {{ from }}</span><span class="muted small" id="saved" aria-live="polite">{% if d.draft_id %}Draft saved{% endif %}</span></div>
+  <div class="form-grid">
+    <div class="wide"><label for="to">To</label><input id="to" name="to" value="{{ d.to }}" placeholder="name@company.com, another@company.com" autocomplete="email"></div>
+    <div class="wide-half"><label for="cc">Cc</label><input id="cc" name="cc" value="{{ d.cc }}"></div>
+    <div class="wide-half"><label for="bcc">Bcc</label><input id="bcc" name="bcc" value="{{ d.bcc }}"></div>
+    <div class="wide"><label for="subject">Subject</label><input id="subject" name="subject" value="{{ d.subject }}"></div>
+    <div class="wide">
+      <label id="msg-label">Message</label>
+      <div class="rte-toolbar" role="toolbar" aria-label="Formatting" hidden>
+        <button type="button" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+        <button type="button" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
+        <button type="button" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+        <span class="sep"></span>
+        <button type="button" data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">• List</button>
+        <button type="button" data-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list">1. List</button>
+        <button type="button" data-cmd="formatBlock" data-arg="blockquote" title="Quote" aria-label="Quote">❝</button>
+        <span class="sep"></span>
+        <button type="button" data-cmd="createLink" title="Add a link" aria-label="Add a link">Link</button>
+        <button type="button" data-cmd="foreColor" data-arg="#c7441d" title="Highlight text in orange" aria-label="Orange text"><span style="color:#c7441d">A</span></button>
+        <button type="button" data-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting">Clear</button>
+      </div>
+      <div class="rte" id="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="msg-label" hidden>{{ d.body|safe }}</div>
+      <noscript><textarea name="body" rows="14" aria-labelledby="msg-label"></textarea></noscript>
+    </div>
+    <div class="wide"><label for="project_id">Project</label>
+      <select id="project_id" name="project_id">
+        <option value="">Not linked</option>
+        {% for id, name in projects %}<option value="{{ id }}" {{ "selected" if id|string == d.project_id|string }}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+  <fieldset class="stack">
+    <legend>Attachments</legend>
+    {% if d.proposal %}<label class="check"><input type="checkbox" name="attach_proposal" value="1" {{ "checked" if d.attach_proposal }}> <b>{{ d.proposal.file }}</b> <span class="muted small">(made fresh when you send; also saved to the project's Bid files)</span></label>{% endif %}
+    {% for part, name, on in d.fwd_atts %}<label class="check"><input type="checkbox" name="fwd_atts" value="{{ part }}" {{ "checked" if on }}> {{ name }} <span class="muted small">(from the original)</span></label>{% endfor %}
+    {% for name, ctype, size, key in d.uploads %}<label class="check"><input type="checkbox" name="keep_uploads" value="{{ key }}" checked> {{ name }} <span class="muted small">{{ mb(size) }}</span></label>{% endfor %}
+    <label for="files">Add files from this computer</label><input id="files" type="file" name="files" multiple>
+    {% if pfiles %}
+    <details {{ "open" if d.project_files }}><summary>Add files from the project ({{ pfiles|length }})</summary>
+      <div class="pfiles">{% for id, name, cat in pfiles %}<label class="check"><input type="checkbox" name="project_files" value="{{ id }}" {{ "checked" if id in d.project_files }}> {{ name }} <span class="muted small">{{ cat }}</span></label>{% endfor %}</div>
+    </details>
+    {% endif %}
+  </fieldset>
+  <div class="inline">
+    <button type="submit">Send</button>
+    <button type="submit" class="ghost" formaction="/mail/draft" name="action" value="save">Save draft</button>
+    <a class="button ghost" href="/mail">Close</a>
+  </div>
+  <p class="muted small" style="margin:0">Sent from your own mailbox, with a copy in your Sent folder. Your draft saves itself every few seconds; <b>Save draft</b> also puts it in your mailbox's Drafts folder.{% if d.proposal %} Sending doesn't change the project's stage.{% endif %}</p>
+</form>
+{% if d.draft_id %}
+<form method="post" action="/mail/draft/{{ d.draft_id }}/discard" onsubmit="return confirm('Discard this draft?')"><button type="submit" class="link muted small">Discard draft</button></form>
+{% endif %}
+<script>
+(function () {
+  var form = document.getElementById("compose"), ed = document.getElementById("editor"), hidden = document.getElementById("body_html");
+  var bar = document.querySelector(".rte-toolbar");
+  ed.hidden = false; bar.hidden = false;
+  try { document.execCommand("styleWithCSS", false, false); } catch (e) {}
+  bar.addEventListener("mousedown", function (e) { if (e.target.closest("button")) e.preventDefault(); });
+  bar.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var cmd = b.dataset.cmd, arg = b.dataset.arg || null;
+    if (cmd === "createLink") {
+      arg = prompt("Link address (https://…)", "https://");
+      if (!arg || !/^(https?:|mailto:)/i.test(arg)) return;
+    }
+    ed.focus(); document.execCommand(cmd, false, arg); dirty = true;
+  });
+  ed.addEventListener("paste", function (e) {          // paste as plain text so pasted pages don't bring their styling
+    var t = (e.clipboardData || window.clipboardData).getData("text/plain");
+    if (t) { e.preventDefault(); document.execCommand("insertText", false, t); }
+  });
+  function sync() { hidden.value = ed.innerHTML; }
+  form.addEventListener("submit", sync);
+  document.querySelectorAll("[formaction]").forEach(function (b) { b.addEventListener("click", sync); });
+  // auto-save to the board every 8 seconds after a change
+  var dirty = false, busy = false, saved = document.getElementById("saved");
+  ["input", "change"].forEach(function (ev) { form.addEventListener(ev, function (e) { if (e.target.type !== "file") dirty = true; }); });
+  ed.addEventListener("input", function () { dirty = true; });
+  setInterval(function () {
+    if (!dirty || busy) return;
+    busy = true; dirty = false; sync();
+    var fd = new FormData(form); fd.delete("files"); fd.set("action", "autosave");
+    fetch("/mail/draft", { method: "POST", body: fd, credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .then(function (j) { document.getElementById("draft_id").value = j.draft_id; saved.textContent = "Draft saved " + j.saved; })
+      .catch(function () { dirty = true; saved.textContent = "Couldn't save the draft; will retry"; })
+      .finally(function () { busy = false; });
+  }, 8000);
+  // place the cursor at the top, above the signature and quoted text
+  ed.focus();
+  var r = document.createRange(); r.setStart(ed, 0); r.collapse(true);
+  var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+})();
+</script>
+{% endblock %}

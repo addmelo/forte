@@ -1,0 +1,232 @@
+{# Copyright (c) 2026 Alex Melo. Licensed only for Forte Builders LLC's internal use; see LICENSE. #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Bid board{% endblock %} · Forte Builders</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+  <link rel="icon" href="/static/brand/logo.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f151b" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Forte">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="/static/style.css?v={{ css_v|default('0') }}">
+  <script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t;
+    if (localStorage.getItem("side") === "collapsed") document.documentElement.classList.add("side-collapsed"); } catch (e) {}</script>
+</head>
+<body>
+{% macro brandmark() %}
+  {% if brand_logo %}<img src="{{ brand_logo }}" alt="Forte Builders"><small>Estimating</small>
+  {% else %}<span class="mark" aria-hidden="true">F</span><span><b>Forte Builders</b><small>Estimating</small></span>{% endif %}
+{% endmacro %}
+{% if user %}
+<div class="shell">
+  <aside class="side">
+    <a class="brand {{ 'has-logo' if brand_logo }}" href="/">{{ brandmark() }}</a>
+    <button type="button" class="side-toggle" id="side-toggle" aria-controls="main-nav" aria-expanded="true" title="Collapse the menu ( [ )">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path class="arr" d="m15.5 9.5-2.5 2.5 2.5 2.5"/></svg>
+      <span class="lbl">Collapse menu</span>
+    </button>
+    <nav class="nav" id="main-nav" aria-label="Main">
+      {% set here = request.url.path %}
+      {% set my_view = request.query_params.get('who') == 'me' %}
+      <a href="/" class="{{ 'on' if here == '/' }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="lbl">Today</span></a>
+      {% if user.sees_all %}
+      <a href="/board" class="{{ 'on' if here == '/board' and not my_view }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg><span class="lbl">Bid board</span></a>
+      {% endif %}
+      <a href="/pipeline" class="{{ 'on' if here == '/pipeline' }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span class="lbl">Pipeline</span></a>
+      <a href="/gcs" class="tab-extra {{ 'on' if here.startswith('/gcs') or here.startswith('/contacts') }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg><span class="lbl">GCs</span></a>
+      <a href="/suppliers" class="tab-extra {{ 'on' if here.startswith('/suppliers') }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5"/><path d="M3 9.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12.5V20h14v-7.5"/><path d="M10 20v-4h4v4"/></svg><span class="lbl">Suppliers</span></a>
+      <a href="/mail" class="{{ 'on' if here.startswith('/mail') or here.startswith('/email') }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg><span class="lbl">Email</span></a>
+      <a href="/board?who=me" class="{{ 'on' if here == '/board' and my_view }}{{ ' tab-extra' if user.sees_all }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span class="lbl">My projects</span></a>
+      <a href="/settings" class="tab-extra {{ 'on' if here in ('/settings', '/sync', '/team', '/account', '/backups') }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1"/></svg><span class="lbl">Settings</span></a>
+      <button type="button" class="tab-only more-tab" id="more-tab" aria-haspopup="true" aria-expanded="false" aria-controls="more-sheet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></svg><span class="lbl">More</span></button>
+    </nav>
+    <div class="more-sheet" id="more-sheet" role="menu" aria-label="More pages" hidden></div>
+    <div class="side-foot">
+      <a class="top-icon" href="/settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1"/></svg></a>
+      <a class="who" href="/account" aria-label="Your account: {{ user.name }}">
+        <span class="avatar" style="--h: {{ (user.id * 67) % 360 }}">{{ initials(user.name) }}</span>
+        <span class="label">{{ user.name }}<small>{{ ROLE_LABELS.get(user.role, user.role) }}</small></span>
+      </a>
+      <div class="side-actions">
+        <form method="post" action="/logout" class="inline-form" style="flex:1;display:flex"><button type="submit" style="flex:1" title="Sign out"><svg class="so" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/></svg><span class="lbl">Sign out</span></button></form>
+      </div>
+    </div>
+  </aside>
+  <main class="content"><div class="content-inner">{% block body %}{% endblock %}</div></main>
+</div>
+{% else %}
+<main class="bare"><div class="narrow">
+  <a class="brand {{ 'has-logo' if brand_logo }}" href="/">{{ brandmark() }}</a>
+  {% block bare %}{% endblock %}
+</div></main>
+{% endif %}
+<script>
+(function () {
+  document.querySelectorAll("table.js-sort").forEach(function (t) {
+    var body = t.tBodies[0]; if (!body) return;
+    var rows = Array.prototype.filter.call(body.rows, function (r) { return !r.querySelector(".empty"); });
+    if (rows.length < 2) return;
+    var heads = t.querySelectorAll("th[data-sort]"), cur = t.dataset.sortDefault || "", dir = t.dataset.sortDir || "asc";
+    heads.forEach(function (th) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "th-sort"; b.innerHTML = th.innerHTML + '<span class="arrow" aria-hidden="true">↕</span>';
+      b.title = "Sort by " + th.textContent.trim().toLowerCase();
+      th.innerHTML = ""; th.appendChild(b); th.classList.add("sortable");
+      b.addEventListener("click", function () {
+        var key = th.dataset.sort;
+        dir = (cur === key) ? (dir === "asc" ? "desc" : "asc") : (th.dataset.type === "num" && key !== "stage" ? "asc" : "asc");
+        cur = key; apply();
+      });
+    });
+    function val(r, key, num) { var v = r.dataset[key]; if (v === undefined || v === "") return null; return num ? parseFloat(v) : v; }
+    function apply() {
+      var th = t.querySelector('th[data-sort="' + cur + '"]'); if (!th) return;
+      var num = th.dataset.type === "num", sign = dir === "asc" ? 1 : -1;
+      rows.sort(function (a, b) {
+        var x = val(a, cur, num), y = val(b, cur, num);
+        if (x === null && y === null) return 0;
+        if (x === null) return 1; if (y === null) return -1;            // blanks always last
+        return (num ? x - y : String(x).localeCompare(String(y))) * sign;
+      });
+      rows.forEach(function (r) { body.appendChild(r); });
+      heads.forEach(function (h) {
+        var on = h === th; h.classList.toggle("on", on);
+        h.setAttribute("aria-sort", on ? (dir === "asc" ? "ascending" : "descending") : "none");
+        h.querySelector(".arrow").textContent = on ? (dir === "asc" ? "▲" : "▼") : "↕";
+      });
+    }
+    if (cur) apply();
+  });
+})();
+</script>
+<script>
+// Phones: the bottom tab bar holds the main pages; "More" opens a sheet with the rest of the menu.
+(function () {
+  var b = document.getElementById("more-tab"), sheet = document.getElementById("more-sheet"); if (!b || !sheet) return;
+  document.querySelectorAll(".nav a.tab-extra").forEach(function (a) {
+    var c = a.cloneNode(true); c.classList.remove("tab-extra"); c.setAttribute("role", "menuitem"); c.removeAttribute("title"); sheet.appendChild(c);
+    if (a.classList.contains("on")) b.classList.add("on");
+  });
+  function set(open) {
+    sheet.hidden = !open; b.setAttribute("aria-expanded", open);
+    if (open) { var f = sheet.querySelector("a"); if (f) f.focus(); }
+  }
+  b.addEventListener("click", function (e) { e.stopPropagation(); set(sheet.hidden); });
+  document.addEventListener("click", function (e) { if (!sheet.hidden && !sheet.contains(e.target)) set(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !sheet.hidden) { set(false); b.focus(); } });
+  window.addEventListener("resize", function () { if (!sheet.hidden && window.innerWidth > 720) set(false); });
+})();
+</script>
+<script>
+// Collapse the left menu to its icons for more room (remembered on this device). Shortcut: [
+(function () {
+  var b = document.getElementById("side-toggle"); if (!b) return;
+  var root = document.documentElement, links = document.querySelectorAll(".side .nav a, .side .who, .side-actions button");
+  function sync() {
+    var c = root.classList.contains("side-collapsed");
+    b.setAttribute("aria-expanded", !c);
+    b.title = (c ? "Expand the menu" : "Collapse the menu") + " ( [ )";
+    b.querySelector(".lbl").textContent = c ? "Expand menu" : "Collapse menu";
+    links.forEach(function (a) {          // names show as tooltips when only the icons are visible
+      var l = a.querySelector(".lbl, .label"); if (!l) return;
+      if (c) a.setAttribute("title", l.textContent.trim().split("\n")[0]); else if (!a.dataset.keepTitle) a.removeAttribute("title");
+    });
+  }
+  function toggle() {
+    root.classList.toggle("side-collapsed");
+    try { localStorage.setItem("side", root.classList.contains("side-collapsed") ? "collapsed" : "open"); } catch (e) {}
+    sync();
+  }
+  b.addEventListener("click", toggle);
+  document.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if (e.key === "[" && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) toggle();
+  });
+  sync();
+})();
+</script>
+{% if board_mail %}<script>
+// Clicking an email address anywhere on the board starts a new email here, addressed to it.
+// (Only for people with a mailbox connected; everyone else keeps their computer's mail app.)
+document.addEventListener("click", function (e) {
+  var a = e.target.closest && e.target.closest('a[href^="mailto:"]');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (a.closest("[contenteditable], .mail-body, .no-board-mail")) return;
+  var raw = a.getAttribute("href").slice(7), to = decodeURIComponent(raw.split("?")[0]), q = new URLSearchParams(raw.split("?")[1] || "");
+  if (!to) return;
+  e.preventDefault();
+  var url = "/mail/compose?to=" + encodeURIComponent(to) + (q.get("subject") ? "&subject=" + encodeURIComponent(q.get("subject")) : "");
+  location.href = url;
+});
+</script>{% endif %}
+<script>
+// Every message bar gets an x to close it. Closing also drops ?msg= from the address so a refresh doesn't bring it back.
+(function () {
+  document.querySelectorAll(".notice").forEach(function (n) {
+    if (n.querySelector(".notice-x")) return;
+    var x = document.createElement("button");
+    x.type = "button"; x.className = "notice-x"; x.setAttribute("aria-label", "Close this message"); x.title = "Close";
+    x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    x.addEventListener("click", function () {
+      n.remove();
+      try {
+        var u = new URL(location.href), had = false;
+        ["msg", "added", "saved", "done", "ok", "error"].forEach(function (k) { if (u.searchParams.has(k)) { u.searchParams.delete(k); had = true; } });
+        if (had) history.replaceState(history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
+      } catch (e) {}
+    });
+    n.classList.add("closable"); n.appendChild(x);
+  });
+})();
+</script>
+<script>
+// Chart tooltips: any mark with data-tip="Label|value". The value leads; text is set with textContent.
+(function () {
+  var marks = document.querySelectorAll("[data-tip]"); if (!marks.length) return;
+  var tip = document.createElement("div"); tip.className = "viz-tip"; tip.hidden = true; tip.setAttribute("role", "status");
+  var v = document.createElement("b"), l = document.createElement("span"); tip.append(v, l); document.body.appendChild(tip);
+  function show(el, x, y) {
+    var parts = el.getAttribute("data-tip").split("|");
+    l.textContent = parts[0]; v.textContent = parts.slice(1).join(" · ") || parts[0];
+    tip.hidden = false;
+    var r = tip.getBoundingClientRect(), left = x + 14, top = y - r.height - 10;
+    if (left + r.width > innerWidth - 8) left = x - r.width - 14;
+    if (top < 8) top = y + 16;
+    tip.style.left = Math.max(8, left) + "px"; tip.style.top = top + "px";
+    var svg = el.ownerSVGElement, cx = el.getAttribute("data-cx");
+    if (svg && cx) { var c = svg.querySelector(".viz-cross"); if (c) { c.setAttribute("x1", cx); c.setAttribute("x2", cx); c.removeAttribute("hidden"); } }
+  }
+  function hide(el) {
+    tip.hidden = true;
+    var svg = el.ownerSVGElement; if (svg) { var c = svg.querySelector(".viz-cross"); if (c) c.setAttribute("hidden", ""); }
+  }
+  marks.forEach(function (el) {
+    el.addEventListener("pointermove", function (e) { show(el, e.clientX, e.clientY); });
+    el.addEventListener("pointerleave", function () { hide(el); });
+    el.addEventListener("focus", function () { var r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
+    el.addEventListener("blur", function () { hide(el); });
+  });
+})();
+</script>
+{% block scripts %}{% endblock %}
+<script>if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });</script>
+</body>
+</html>

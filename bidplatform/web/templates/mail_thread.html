@@ -1,0 +1,117 @@
+{% extends "mail.html" %}
+{% from "_mail_icons.html" import ic %}
+{% block mail_title %}{{ subject }}{% endblock %}
+{% block reading %}
+<div class="read-bar" role="toolbar" aria-label="Actions for this conversation">
+  <a class="tb back-link" href="{{ back }}" title="Back to {{ back_label }}">{{ ic("left") }}<span>{{ back_label }}</span></a>
+  {% include "_mail_folders_btn.html" %}
+  <div class="tb-group first">
+    <a class="tb primary" href="/mail/compose?reply={{ last }}">{{ ic("reply") }}<span>Reply</span></a>
+    <a class="tb" href="/mail/compose?reply={{ last }}&all=1">{{ ic("replyall") }}<span>Reply all</span></a>
+    <a class="tb" href="/mail/compose?forward={{ last }}">{{ ic("forward") }}<span>Forward</span></a>
+  </div>
+  <div class="tb-group">
+    <form method="post" action="/mail/m/{{ last }}/move"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="role" value="archive"><button type="submit" class="tb" title="Archive">{{ ic("archive") }}<span>Archive</span></button></form>
+    <form method="post" action="/mail/m/{{ last }}/move"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="role" value="trash"><button type="submit" class="tb" title="Move to Trash">{{ ic("trash") }}<span>Delete</span></button></form>
+    <details class="move-menu">
+      <summary class="tb" title="Move to a folder">{{ ic("folder") }}<span>Move</span>{{ ic("chev") }}</summary>
+      <form class="menu" role="menu" method="post" action="/mail/m/{{ last }}/move"><input type="hidden" name="back" value="{{ back }}">
+        {% for f in thread_move_to %}{% if f != cur_folder %}<button type="submit" name="folder" value="{{ f }}" role="menuitem">{{ f.split('/')[-1].split('.')[-1] if '.' in f or '/' in f else (f|title if f == 'INBOX' else f) }}</button>{% endif %}{% endfor %}
+      </form>
+    </details>
+  </div>
+  <div class="tb-group">
+    <form method="post" action="/mail/m/{{ last }}/flag"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="flag" value="seen"><input type="hidden" name="on" value="0"><input type="hidden" name="leave" value="1"><button type="submit" class="tb" title="Mark as unread">{{ ic("unread") }}<span>Unread</span></button></form>
+    <form method="post" action="/mail/m/{{ last }}/flag"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="flag" value="flagged"><input type="hidden" name="on" value="{{ '0' if flagged else '1' }}"><button type="submit" class="tb{{ ' on' if flagged }}" title="{{ 'Unstar' if flagged else 'Star' }}">{{ ic("star") }}<span>{{ "Starred" if flagged else "Star" }}</span></button></form>
+  </div>
+  <div class="view-tools" role="group" aria-label="Reading view">
+    <div class="zoom" role="group" aria-label="Text size">
+      <button type="button" class="tb icon" data-zoom="-1" title="Smaller (Ctrl −)" aria-label="Smaller text">{{ ic("minus") }}</button>
+      <button type="button" class="tb zoom-val num" data-zoom="0" title="Back to 100%" aria-label="Reset text size"><span>100%</span></button>
+      <button type="button" class="tb icon" data-zoom="1" title="Larger (Ctrl +)" aria-label="Larger text">{{ ic("plus") }}</button>
+    </div>
+    <button type="button" class="tb icon" id="read-expand" aria-pressed="false" title="Widen the reading pane (hide folders and list)">{{ ic("expand", "ex-on") }}{{ ic("collapse", "ex-off") }}</button>
+  </div>
+</div>
+<div class="read-body">
+  <h2 class="mail-subject">{{ subject }}</h2>
+  <details class="read-project">
+    <summary>{{ ic("link") }}{% if project_id %}<span>Project: <b>{{ project_name }}</b></span>{% else %}<span>Not linked to a project</span>{% endif %}<span class="muted small">{{ "· linked automatically" if project_id and not manual }}</span>{{ ic("chev") }}</summary>
+    <form class="inline mail-link" method="post" action="/mail/m/{{ last }}/link"><input type="hidden" name="back" value="{{ back }}">
+      <label for="lp" class="sr-only">Project</label>
+      <select id="lp" name="project_id">
+        <option value="">Not linked (not part of a project)</option>
+        {% for id, name in projects %}<option value="{{ id }}" {{ "selected" if id == project_id }}>{{ name }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="ghost small">{{ "Save" if project_id else "Link" }}</button>
+      {% if project_id and can_see_project %}<a href="/projects/{{ project_id }}">Open the project</a>{% endif %}
+      <span class="muted small hint">{% if project_id and not manual %}Linked because the subject names this project. Wrong? Pick “Not linked” and save; it won't be linked again.{% elif manual and not project_id %}Marked as not part of any project; automatic linking leaves it alone.{% elif manual %}Linked by hand; later replies stay linked.{% else %}Linked conversations show on the project page for everyone who can see the project.{% endif %}</span>
+    </form>
+  </details>
+  {% for m in msgs_view %}
+  <article class="mail-msg {{ 'outgoing' if m.outgoing }}">
+    <header>
+      <span class="av" style="--h: {{ name_hue(m.from) }}" aria-hidden="true">{{ initials(m.from) }}</span>
+      <div class="mh">
+        <div class="mh-top"><b>{{ m.from }}</b> <span class="muted small addr">&lt;{{ m.addr }}&gt;</span>{% if m.pending %} <span class="chip">sending / saving to Sent</span>{% endif %}
+          <span class="muted small num mh-date">{{ local(m.date) }}</span></div>
+        <div class="muted small">To {{ m.to }}{% if m.cc %} · Cc {{ m.cc }}{% endif %}</div>
+      </div>
+    </header>
+    {% if m.html %}
+      {% if m.remote and not images %}<p class="pics small muted">Pictures from the web are hidden to protect your privacy. <a href="/mail/t/{{ m.id }}?images=1&back={{ back|urlencode }}">Show pictures</a></p>{% endif %}
+      <iframe class="mail-body" title="Message from {{ m.from }}" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" src="/mail/m/{{ m.id }}/html?images={{ images }}" loading="lazy"></iframe>
+    {% else %}
+      <div class="mail-text">{{ m.text }}</div>
+    {% endif %}
+    {% if m.atts %}
+    <ul class="mail-atts">
+      {% for a in m.atts %}<li><span class="att">{{ ic("clip") }}<a href="/mail/m/{{ m.id }}/att/{{ a[0] }}">{{ a[1] }}</a> <span class="muted small">{{ mb(a[2]) }}</span></span>
+        {% if project_id and can_see_project %}<form method="post" action="/mail/m/{{ m.id }}/att/{{ a[0] }}/save?back={{ back|urlencode }}"><input type="hidden" name="back" value="{{ back }}"><button type="submit" class="ghost small">Save to project</button></form>{% endif %}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </article>
+  {% endfor %}
+  <div class="reply-strip">
+    <a class="button ghost" href="/mail/compose?reply={{ last }}">{{ ic("reply") }} Reply</a>
+    <a class="button ghost" href="/mail/compose?reply={{ last }}&all=1">{{ ic("replyall") }} Reply all</a>
+    <a class="button ghost" href="/mail/compose?forward={{ last }}">{{ ic("forward") }} Forward</a>
+  </div>
+</div>
+<script>
+// Reading view: text size (like Outlook's zoom) and a wide mode that hides the folders and list. Both remembered here.
+(function () {
+  var app = document.querySelector(".mailapp"), frames = document.querySelectorAll("iframe.mail-body");
+  var steps = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2], z = 1;
+  try { z = parseFloat(localStorage.getItem("mailZoom")) || 1; } catch (e) {}
+  function fit(f) { try { f.style.height = "60px"; f.style.height = (f.contentDocument.documentElement.scrollHeight + 24) + "px"; } catch (e) {} }
+  function apply() {
+    frames.forEach(function (f) {
+      try { var d = f.contentDocument; if (d && d.body) { d.documentElement.style.zoom = z; fit(f); } } catch (e) {}
+    });
+    document.querySelectorAll(".mail-msg .mail-text").forEach(function (t) { t.style.fontSize = (z * 100) + "%"; });
+    var v = document.querySelector(".zoom-val span"); if (v) v.textContent = Math.round(z * 100) + "%";
+  }
+  frames.forEach(function (f) { f.addEventListener("load", function () { apply(); setTimeout(function () { fit(f); }, 400); }); });
+  document.querySelectorAll("[data-zoom]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var d = +b.dataset.zoom, i = steps.indexOf(z); if (i < 0) i = 2;
+      z = d === 0 ? 1 : steps[Math.max(0, Math.min(steps.length - 1, i + d))];
+      try { localStorage.setItem("mailZoom", z); } catch (e) {}
+      apply();
+    });
+  });
+  var ex = document.getElementById("read-expand");
+  function wide(on) {
+    app.classList.toggle("reading-wide", on);
+    ex.setAttribute("aria-pressed", on);
+    ex.title = on ? "Show the folders and list again" : "Widen the reading pane (hide folders and list)";
+    try { localStorage.setItem("mailWide", on ? "1" : "0"); } catch (e) {}
+    setTimeout(function () { frames.forEach(fit); }, 50);
+  }
+  ex.addEventListener("click", function () { wide(!app.classList.contains("reading-wide")); });
+  ex.setAttribute("aria-pressed", app.classList.contains("reading-wide"));
+  apply();
+})();
+</script>
+{% endblock %}

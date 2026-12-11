@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Team{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/settings", 'Settings') }}
+<h1>Team</h1>
+<p class="sub">Everyone who can sign in, and what they can do.</p>
+<div class="card roles-key">
+  <div><b>Technical owner</b><span class="muted">Everything, including restarting the board, backups and the BuildingConnected connection.</span></div>
+  <div><b>Admin</b><span class="muted">Everything except those system tasks: team, imports, every project and GC. Can't change technical owners.</span></div>
+  <div><b>Lead estimator</b><span class="muted">Every project, unclaimed bids and all GCs and contacts. Assigns projects and imports the Bid Board.</span></div>
+  <div><b>Estimator</b><span class="muted">Only the projects assigned to them, and the GCs and contacts on those projects.</span></div>
+</div>
+{% if msg %}<p class="notice ok" role="status">{{ msg }}</p>{% endif %}
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+<table>
+  <thead><tr><th>Name</th><th>Username</th><th>Open projects</th><th>Last sign-in</th><th>Role and access</th><th>Reset password</th></tr></thead>
+  <tbody>
+  {% for row in people %}{% set u = row.u %}
+    <tr class="{{ '' if u.active else 'dim' }}">
+      <td><b>{{ u.name }}</b>{% if u.id == user.id %} <span class="pill">you</span>{% endif %}{% if not u.active %} <span class="pill">no access</span>{% endif %}</td>
+      <td data-label="Username">{{ u.username }}</td>
+      <td class="num" data-label="Open projects"><a href="/board?who={{ u.id }}">{{ row.open }}</a></td>
+      <td class="num" data-label="Last sign-in">{{ local(u.last_login) }}</td>
+      <td data-label="Role">
+        {% if u.role == "owner" and not user.is_owner %}
+        <span class="pill">Technical owner</span> <span class="muted small">Only a technical owner can change this account.</span>
+        {% else %}
+        <form class="inline" method="post" action="/team/{{ u.id }}/update">
+          <select name="role" id="role-{{ u.id }}" aria-label="Role for {{ u.name }}">
+            {% for k, label in roles %}<option value="{{ k }}" {{ "selected" if k == u.role }}>{{ label }}</option>{% endfor %}
+          </select>
+          <select name="active" id="active-{{ u.id }}" aria-label="Access for {{ u.name }}">
+            <option value="on" {{ "selected" if u.active }}>Can sign in</option>
+            <option value="off" {{ "selected" if not u.active }}>No access</option>
+          </select>
+          <button class="ghost" type="submit">Save</button>
+        </form>
+        {% endif %}
+      </td>
+      <td data-label="Reset password">
+        {% if u.role == "owner" and not user.is_owner %}<span class="muted">—</span>{% else %}
+        <form class="inline" method="post" action="/team/{{ u.id }}/reset">
+          <input type="password" name="password" id="reset-{{ u.id }}" placeholder="New temporary password" minlength="10" required autocomplete="new-password" aria-label="New password for {{ u.name }}">
+          <button class="ghost" type="submit">Reset</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Add someone</h2>
+<form class="card stack" method="post" action="/team/add">
+  <div class="grid">
+    <div class="stack"><label for="add-name">Name</label><input id="add-name" name="name" type="text" value="{{ form.name or '' }}" required></div>
+    <div class="stack"><label for="add-username">Username</label><input id="add-username" name="username" type="text" value="{{ form.username or '' }}" autocapitalize="none" required></div>
+    <div class="stack"><label for="add-role">Role</label>
+      <select id="add-role" name="role">{% for k, label in roles %}<option value="{{ k }}" {{ "selected" if k == (form.role or "estimator") }}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="stack"><label for="add-password">Temporary password</label><input id="add-password" name="password" type="password" minlength="10" required autocomplete="new-password"></div>
+  </div>
+  <p class="muted" style="margin:0">Send them the username and temporary password; they can change it under their name at the top right.</p>
+  <div><button type="submit">Add to team</button></div>
+</form>
+{% endblock %}

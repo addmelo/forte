@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Imports{% endblock %}
+{% from "_back.html" import back %}
+{% block body %}
+{{ back("/settings", 'Settings') }}
+<h1>Imports</h1>
+<p class="sub">Each run pulls invites from the lead sources and updates the board.</p>
+
+<div class="card">
+  <b>BuildingConnected API</b> <span class="muted small">(optional)</span><br>
+  {% if not configured %}
+    <span class="muted">Not configured. Add your Autodesk app's APS_CLIENT_ID and APS_CLIENT_SECRET, then sign in here.</span>
+  {% elif connected %}
+    Connected. Scheduled syncs run as your Autodesk user.{% if user.is_owner %} <a href="/auth/autodesk/login">Reconnect</a>{% endif %}
+  {% elif user.is_owner %}
+    <a href="/auth/autodesk/login">Sign in with Autodesk</a> to let scheduled syncs read your Bid Board.
+  {% else %}
+    <span class="muted">Not connected yet. The technical owner can connect it.</span>
+  {% endif %}
+</div>
+<br>
+{% if folder is not none %}
+<form class="card" method="post" action="/sync/scan-folders">
+  <b>Plans on this PC</b><br>
+  <span class="muted">Files you put in a project's folder under <code>{{ folder_root }}</code> (in <code>Drawings</code>, <code>Bid</code> or any subfolder) show up on that project's page{% if scan_every %}, checked every {{ scan_every }} seconds{% endif %}. Opening a project checks its folder right away.</span>
+  {% if scanned %}{% set n = scanned.split("-") %}<p class="notice ok" style="margin:10px 0 0">Checked just now: {{ n[0] }} added, {{ n[1] }} changed, {{ n[2] }} removed.</p>
+  {% elif folder.at %}<p class="muted" style="margin:8px 0 0">Last checked {{ local(folder.at) }}.</p>{% endif %}
+  {% if folder.error %}<p class="notice error" style="margin:10px 0 0">The last check failed: {{ folder.error }}</p>{% endif %}
+  {% if folder.unmatched %}<p class="muted" style="margin:8px 0 0">These folders don't match a project name, so their files aren't shown: {{ folder.unmatched|join(", ") }}. Rename a folder to the project's name to link it.</p>{% endif %}
+  <p style="margin:10px 0 0"><button type="submit" class="ghost">Check folders now</button></p>
+</form>
+<br>
+{% endif %}
+{% if user.sees_all %}
+<form class="card" method="post" action="/sync/import-snapshot">
+  <b>Bid Board snapshot</b><br>
+  <span class="muted">Loads <code>data\raw_invites.psv</code> (the latest Bid Board pull) into the board. Safe to run again: existing invites are updated, not duplicated.</span>
+  <p style="margin:10px 0 0"><button type="submit">Import snapshot</button></p>
+</form>
+{% endif %}
+
+<h2>Recent runs</h2>
+<table>
+  <thead><tr><th>Started</th><th>Source</th><th>New invites</th><th>Updated</th><th>New files</th><th>Stored</th><th>Result</th></tr></thead>
+  <tbody>
+  {% for r in runs %}
+    <tr>
+      <td class="num">{{ local(r.started_at) }}</td>
+      <td data-label="Source">{{ r.source }}</td>
+      <td class="num" data-label="New invites">{{ r.invites_new }}</td>
+      <td class="num" data-label="Updated">{{ r.invites_updated }}</td>
+      <td class="num" data-label="New files">{{ r.files_new }}</td>
+      <td class="num" data-label="Stored">{{ r.files_stored }}</td>
+      <td data-label="Result">{% if r.error %}<span class="soon">{{ r.error }}</span>{% elif r.finished_at %}OK{% else %}Running{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">No runs yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,18 @@
+{# Email header: title + account, a wide search like Gmail's, and Check mail. Shown on the list and on an open email. #}
+{% from "_mail_icons.html" import ic %}
+<header class="mail-top">
+  <div class="mail-id">
+    <h1>Email</h1>
+    <p class="sub">{{ acct.email }}{% if acct.last_sync %} · checked {{ local(acct.last_sync) }}{% endif %}<span id="checking">{% if status.state == "running" %} · checking now…{% endif %}</span></p>
+  </div>
+  <form class="mail-search" method="get" action="/mail" role="search">
+    {{ ic("search") }}
+    <input type="search" name="q" value="{{ q }}" placeholder="Search mail: subject, sender, text" aria-label="Search mail">
+    {% if q %}<a class="clear" href="/mail" aria-label="Clear search" title="Clear search">×</a>{% endif %}
+  </form>
+  <form class="mail-check" method="post" action="/mail/sync">
+    <input type="hidden" name="back" value="{{ check_back or list_url or ('/mail?folder=' ~ (folder|urlencode) ~ '&view=' ~ view) }}">
+    <button type="submit" class="tb" title="Check for new mail">{{ ic("refresh") }}<span>Check mail</span></button>
+  </form>
+</header>
+{% if acct.error %}<p class="notice errors">Last check failed: {{ acct.error }} <a href="/settings/my-email">Email settings</a></p>{% endif %}

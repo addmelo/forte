@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Today{% endblock %}
+{% macro row(r, note="") -%}
+  <li class="trow">
+    <a class="trow-main" href="/projects/{{ r.project.id }}">
+      <span class="tier {{ r.tier if r.biddable else 'C' }}">{{ r.tier if r.biddable else "–" }}</span>
+      <span class="trow-name"><b>{{ r.project.name }}</b>
+        <span class="muted">{{ r.project.city or "" }}{% if r.gcs %}{{ " · " if r.project.city }}{{ r.gcs|length }} GC{{ "s" if r.gcs|length != 1 }}{% endif %}{% if note %} · {{ note }}{% endif %}</span></span>
+    </a>
+    <span class="trow-side">
+      {% if r.first_due %}<span class="num {{ 'soon' if r.rush }}">{{ local(r.first_due) }}</span>
+      <span class="muted">{{ days_left(r.days_left) }}</span>{% endif %}
+      {% if r.rush %}<span class="pill rush">Rush</span>{% endif %}
+      <span class="stage s-{{ r.project.decision }}">{{ STAGE_LABELS[r.project.decision] }}</span>
+      {% if r.assignee %}<span class="avatar" style="--h: {{ hue(r.project.assignee_id) }}" title="{{ r.assignee }}">{{ initials(r.assignee) }}</span>{% endif %}
+    </span>
+  </li>
+{%- endmacro %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>{{ greeting }}, {{ first }}</h1>
+    <p class="sub">{{ today_label }}. Here's what needs attention.{% if last_sync %} Last import {{ local(last_sync.started_at) }}.{% endif %}</p>
+  </div>
+  <div class="head-actions">
+    {% include "_refresh.html" %}
+    <a class="btn-ghost" href="/board">{{ "Full bid board" if user.sees_all else "All my projects" }} →</a>
+  </div>
+</div>
+
+<div class="kpis">
+  <a class="kpi {{ 'accent' if mine }}" href="#mine"><small>Your bids this week</small><b>{{ mine|length }}</b><span>due in the next 7 days</span></a>
+  <a class="kpi {{ 'alert' if rush }}" href="#rush"><small>Rush</small><b>{{ rush|length }}</b><span>due within 2 days</span></a>
+  {% if user.sees_all %}<a class="kpi" href="#unclaimed"><small>Unclaimed</small><b>{{ unclaimed_total }}</b><span>{% if new_since %}{{ new_since }} new since the last import{% else %}new, no estimator yet{% endif %}</span></a>{% endif %}
+  <a class="kpi {{ 'alert' if stuck_total }}" href="#stuck"><small>Stuck</small><b>{{ stuck_total }}</b><span>need a push or a follow-up</span></a>
+</div>
+
+<div class="today-grid">
+  <section class="panel" id="mine">
+    <h2>Your bids due this week</h2>
+    {% if mine %}<ul class="tlist">{% for r in mine %}{{ row(r) }}{% endfor %}</ul>
+    {% else %}<p class="empty">Nothing of yours is due in the next 7 days.{% if user.sees_all %} Pick something up from Unclaimed.{% endif %}</p>{% endif %}
+  </section>
+
+  <section class="panel" id="rush">
+    <h2>Rush: due within 2 days</h2>
+    {% if rush %}<ul class="tlist">{% for r in rush %}{{ row(r, "unassigned" if not r.assignee else "") }}{% endfor %}</ul>
+    <p class="muted small">Check there's time for a full takeoff, or mark it No bid.</p>
+    {% else %}<p class="empty">No bids due in the next 48 hours that haven't been submitted.</p>{% endif %}
+  </section>
+
+  {% if user.sees_all %}
+  <section class="panel" id="unclaimed">
+    <h2>Unclaimed invites</h2>
+    {% if unclaimed %}<ul class="tlist">{% for r in unclaimed %}{{ row(r, "new" if last_sync and r.newest and r.newest >= aware(last_sync.started_at) else "") }}{% endfor %}</ul>
+    {% if unclaimed_total > unclaimed|length %}<p class="small"><a href="/board?who=none">See all {{ unclaimed_total }} unassigned →</a></p>{% endif %}
+    {% else %}<p class="empty">Every biddable project has an estimator.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="panel" id="stuck">
+    <h2>Stuck</h2>
+    {% if stuck %}<ul class="tlist">{% for r in stuck %}{{ row(r, r.why) }}{% endfor %}</ul>
+    {% if stuck_total > stuck|length %}<p class="small"><a href="/pipeline">See the pipeline →</a></p>{% endif %}
+    {% else %}<p class="empty">Nothing has sat in Takeoff, Pricing or Reviewing for {{ stuck_days }}+ days.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}
